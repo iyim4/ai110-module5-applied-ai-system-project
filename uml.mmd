@@ -1,0 +1,78 @@
+classDiagram
+    class Song {
+        -song_id: str
+        -id_num: int
+        -title: str
+        -artist: str
+        -genre: str
+        -mood: str
+        -energy: float
+        -tempo_bpm: float
+        -valence: float
+        -danceability: float
+        -acousticness: float
+        -vector: ndarray
+        +to_dict() dict
+        +to_display_dict() dict
+    }
+
+    class UserProfile {
+        -user_id: int
+        -name: str
+        -history: deque[int]
+        -favorite_genre: str
+        -favorite_mood: str
+        -target_energy: float
+        -likes_acoustic: bool
+        +__init__(user_id, name, favorite_genre, favorite_mood, target_energy, likes_acoustic)
+        +add_to_history(song_name: str, song_id: int)
+    }
+
+    class SongLibrary {
+        -songs: dict[int, Song]
+        -genres: list[str]
+        -moods: list[str]
+        -song_df: DataFrame
+        -avg_vector: ndarray
+        -feature_index: dict[str, int]
+        +__init__(csv_filename: str)
+        -_load(csv_path: str)
+    }
+
+    class Recommender {
+        -library: SongLibrary
+        -weights: ndarray
+        -weights_dict: dict
+        +__init__(lib: SongLibrary, weights: dict)
+        -_build_weights_vector(lib: SongLibrary) ndarray
+        +similarity(song_a: Song, song_b: Song) float
+        +top_k_similar(song_a: Song, k: int) list[Song]
+        +top_k_similar_vec(song_vec: ndarray, k: int, user_profile: UserProfile) list[Song]
+        +recommend(user_profile: UserProfile, k: int) list[Song]
+        -_avg_history_vec(user_profile: UserProfile) ndarray
+        +explain_recommendation(user_profile: UserProfile, song: Song) str
+    }
+
+    class System {
+        -library: SongLibrary
+        -users: dict[int, UserProfile]
+        -recommender: Recommender
+        -next_user_id: int
+        +__init__(csv_filename: str, debug: bool)
+        +add_user(name: str, favorite_genre: str, favorite_mood: str, target_energy, likes_acoustic: bool) UserProfile
+        +get_recommendations(user_id: int, k: int) list[Song]
+        +display_song(song_id: int) dict
+        +format_str_vector(vector: ndarray) str
+    }
+
+    %% Composition (strong ownership, whole responsible for part lifecycle)
+    System "1" *-- "1" SongLibrary : owns
+    System "1" *-- "1" Recommender : owns
+    SongLibrary "1" *-- "1..*" Song : creates & owns
+    Recommender "1" *-- "1" SongLibrary : owns reference to
+
+    %% Aggregation (weak ownership, part can exist independently)
+    System "1" o-- "1..*" UserProfile : manages
+
+    %% Association (via song history)
+    UserProfile "1" --> "0..*" Song : references via history

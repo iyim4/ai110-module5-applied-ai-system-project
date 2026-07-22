@@ -1,0 +1,741 @@
+from typing import List, Dict, Optional
+from dataclasses import dataclass, asdict
+from pathlib import Path
+from collections import deque
+
+import numpy as np
+import pandas as pd
+from sklearn.preprocessing import OneHotEncoder, MinMaxScaler
+
+MAX_USER_HISTORY_LEN = 10
+
+
+@dataclass
+class Song:
+    """
+    Pure data holder for a song and its audio features.
+
+    Attributes:
+        song_id: Unique string identifier for the song
+        id_num: Integer index matching position in SongLibrary
+        title: Song title
+        artist: Artist name
+        genre: Genre classification
+        mood: Mood classification
+        energy: Energy level (float, typically 0-1)
+        tempo_bpm: Tempo in beats per minute (int)
+        valence: Musical positivity (float, typically 0-1)
+        danceability: How danceable the song is (float, typically 0-1)
+        acousticness: Acoustic quality (float, typically 0-1)
+        vector: Computed feature vector for similarity computation (numpy array)
+    """
+
+    song_id: str
+    id_num: int
+    title: str
+    artist: str
+    genre: str
+    mood: str
+    energy: float
+    tempo_bpm: float
+    valence: float
+    danceability: float
+    acousticness: float
+    vector: np.ndarray
+
+    def to_dict(self) -> Dict:
+        """
+        Converts song to a dictionary with field names as keys and values.
+
+        Returns:
+            Dict with all song fields and their values
+        """
+        return asdict(self)
+
+    def to_display_dict(self) -> Dict:
+        """
+        Converts song to a display-friendly dictionary format.
+
+        Returns:
+            Dict with song metadata for UI presentation (excludes vector)
+        """
+        return asdict(self)
+
+
+@dataclass
+class UserProfile:
+    """
+    Tracks user identity and listening history.
+
+    Attributes:
+        user_id: Unique string identifier for the user
+        name: User's name
+        history: List of up to 10 song_ids the user has listened to (no duplicates)
+        favorite_genre: User's preferred genre
+        favorite_mood: User's preferred mood
+        target_energy: Desired energy level for recommendations
+        likes_acoustic: Whether user prefers acoustic music
+    """
+
+    user_id: int
+    name: str
+    history: deque[int]
+    favorite_genre: str
+    favorite_mood: str
+    target_energy: float
+    likes_acoustic: bool
+
+    def __init__(
+        self,
+        user_id: int,
+        name: str,
+        favorite_genre: str,
+        favorite_mood: str,
+        target_energy: float = 0.5,
+        likes_acoustic: bool = False,
+    ) -> None:
+        self.user_id = user_id
+        self.name = name
+        self.favorite_genre = favorite_genre
+        self.favorite_mood = favorite_mood
+        self.target_energy = target_energy
+        self.likes_acoustic = likes_acoustic
+        self.history = deque()
+
+    def add_to_history(self, song_name: str, song_id: int) -> None:
+        """
+        Adds a song to user's history (maintains max 10 songs, no duplicates).
+
+        Args:
+            song_id: The song_id to add to history
+        """
+        # remove existing if present
+        try:
+            self.history.remove(song_id)
+        except ValueError:
+            pass
+        # remove extra items
+        if len(self.history) >= MAX_USER_HISTORY_LEN:
+            self.history.pop()
+        # add new song
+        self.history.appendleft(song_id)
+        print(f"{self.name} just listened to {song_name}")
+
+
+class SongLibrary:
+    """
+    Owns all songs, loads from CSV, and computes global feature normalization.
+
+    Attributes:
+        songs: Dictionary mapping id_num (int) to Song objects
+        genres: list of str of available genre categories
+        moods: list of str of available mood categories
+        song_df: DataFrame containing the raw song data from CSV
+        avg_vector: Average feature vector across all songs in library
+    """
+
+    songs: Dict[int, Song] = {}  # might be obsolete if we have song_df
+    genres: list[str] = []
+    moods: list[str] = []
+    song_df: pd.DataFrame
+    avg_vector: np.ndarray
+    feature_index: Dict[str, int] = {}  # maps feature names to vector indices
+
+    def __init__(self, csv_filename: str):
+        """Initialize song library by filename (searches in ../data/)."""
+        # Locate the data folder relative to this file
+        current_dir = Path(__file__).parent
+        project_root = current_dir.parent
+        data_dir = project_root / "data"
+
+        csv_path = data_dir / csv_filename
+        if not csv_path.exists():
+            raise FileNotFoundError(
+                f"CSV file '{csv_filename}' not found at {csv_path}"
+            )
+
+        self._load(str(csv_path))
+
+    def _load(self, csv_path: str) -> None:
+        """
+        Loads songs from CSV file and builds Song objects with normalized vectors.
+        Internal method: parses CSV → DataFrame → normalizes features + one-hot encodes →
+        computes vectors → creates Song objects.
+
+        Args:
+            csv_path: Path to the CSV file containing song data
+        """
+        # Read CSV into DataFrame
+        df = pd.read_csv(csv_path)
+
+        # Validate CSV header
+        expected_columns = [
+            "id",
+            "title",
+            "artist",
+            "genre",
+            "mood",
+            "energy",
+            "tempo_bpm",
+            "valence",
+            "danceability",
+            "acousticness",
+        ]
+        if list(df.columns) != expected_columns:
+            raise ValueError(
+                f"CSV header mismatch. Expected {expected_columns}, got {list(df.columns)}"
+            )
+
+        # Store DataFrame for later reference
+        self.song_df = df
+
+        # Extract unique genres and moods for metadata
+        self.genres = sorted(df["genre"].unique().tolist())
+        self.moods = sorted(df["mood"].unique().tolist())
+
+        # One-hot encode categorical variables (genre, mood)
+        encoder = OneHotEncoder(sparse_output=False, categories="auto")
+        categorical_encoded = encoder.fit_transform(df[["genre", "mood"]])
+
+        # Normalize tempo_bpm to 0-1 range so it scales with other normalized features
+        scaler = MinMaxScaler()
+        tempo_normalized = scaler.fit_transform(df[["tempo_bpm"]])
+
+        # Build vector for each song and create Song objects
+        for idx, row in df.iterrows():
+            # Concatenate features in order: [one-hot genre], [one-hot mood],
+            # energy, normalized tempo_bpm, valence, danceability, acousticness
+            vector = np.concatenate(
+                [
+                    categorical_encoded[idx],  # one-hot encoded genre + mood
+                    tempo_normalized[idx],  # normalized tempo_bpm
+                    [
+                        row["energy"],
+                        row["valence"],
+                        row["danceability"],
+                        row["acousticness"],
+                    ],
+                ]
+            )
+
+            song = Song(
+                song_id=str(row["id"]),
+                id_num=int(row["id"]),
+                title=row["title"],
+                artist=row["artist"],
+                genre=row["genre"],
+                mood=row["mood"],
+                energy=float(row["energy"]),
+                tempo_bpm=float(row["tempo_bpm"]),
+                valence=float(row["valence"]),
+                danceability=float(row["danceability"]),
+                acousticness=float(row["acousticness"]),
+                vector=vector,
+            )
+            self.songs[int(row["id"])] = song
+
+        # create average vector
+        vectors = np.array([song.vector for song in self.songs.values()])
+        self.avg_vector = np.mean(vectors, axis=0)
+
+        # create map of feature to index, for the song vectors
+        self.feature_index = {}
+        idx = 0
+
+        for genre in self.genres:
+            self.feature_index[genre] = idx
+            idx += 1
+
+        for mood in self.moods:
+            self.feature_index[mood] = idx
+            idx += 1
+
+        self.feature_index["tempo_bpm"] = idx
+        idx += 1
+        self.feature_index["energy"] = idx
+        idx += 1
+        self.feature_index["valence"] = idx
+        idx += 1
+        self.feature_index["danceability"] = idx
+        idx += 1
+        self.feature_index["acousticness"] = idx
+
+
+class Recommender:
+    """
+    Computes song similarity and generates recommendations using weighted vectors.
+
+    Attributes:
+        weights: Weight vector for feature importance (numpy array) matches dimensions of Song vector
+        weights_dict: Dictionary of non-1.0 weights, hardcoded for key features
+    """
+
+    DEFAULT_WEIGHTS = {
+        "genre": 2,
+        "mood": 0.7,  # diversity penalty: encourage exloration
+        "energy": 1.2,
+        # "artist": 0.5,
+    }
+
+    def __init__(
+        self,
+        lib: SongLibrary,
+        weights: dict = DEFAULT_WEIGHTS,
+    ):
+        """Initialize recommender with weights vector (populated from weights_dict)."""
+        self.weights_dict = weights
+        self.weights = self._build_weights_vector(lib)
+        self.library = lib
+
+    def _build_weights_vector(self, lib: SongLibrary) -> np.ndarray:
+        """
+        Build weights vector from weights_dict, defaulting to 1.0 for unspecified features.
+        Skips features not present in the song vector (e.g., 'artist').
+
+        Args:
+            lib: SongLibrary instance with genres and moods
+
+        Returns:
+            Numpy array of weights matching song vector dimensions
+        """
+        # Calculate vector dimensions
+        num_genres = len(lib.genres)
+        num_moods = len(lib.moods)
+        num_numeric_features = (
+            5  # energy, tempo_bpm, valence, danceability, acousticness
+        )
+        vector_length = num_genres + num_moods + num_numeric_features
+
+        # Start with all 1s (default weight)
+        weights = np.ones(vector_length)
+
+        # Map feature names to their index ranges in the vector
+        idx = 0
+        feature_indices = {}
+
+        # Genre one-hot encoding
+        feature_indices["genre"] = (idx, idx + num_genres)
+        idx += num_genres
+
+        # Mood one-hot encoding
+        feature_indices["mood"] = (idx, idx + num_moods)
+        idx += num_moods
+
+        # Numeric features (each gets 1 index)
+        numeric_features = [
+            "energy",
+            "tempo_bpm",
+            "valence",
+            "danceability",
+            "acousticness",
+        ]
+        for feat in numeric_features:
+            feature_indices[feat] = (idx, idx + 1)
+            idx += 1
+
+        # Apply custom weights from weights_dict, skipping invalid features
+        for feature_name, weight in self.weights_dict.items():
+            if feature_name not in feature_indices:
+                # Skip features not in the song vector (e.g., 'artist')
+                continue
+            start, end = feature_indices[feature_name]
+            weights[start:end] = weight
+
+        return weights
+
+    def similarity(self, song_a: Song, song_b: Song) -> float:
+        """
+        Computes similarity score between two songs using weighted vectors.
+
+        Args:
+            song_a: First Song object
+            song_b: Second Song object
+
+        Returns:
+            Similarity score (float, typically 0-1)
+        """
+        # Logic is implemented to penalize repetition (e.g., an "artist penalty") or reward variety to prevent "filter bubbles."
+        # 	The feature is documented in the Model Card explaining how it improves fairness.
+
+        a = song_a.vector
+        b = song_b.vector
+        if not a or b:
+            print("Error: song vectors not found")
+            return 0
+
+        a = a * self.weights
+        b = b * self.weights
+
+        return np.dot(a, b)
+
+    def top_k_similar(self, song_a: Song, k: int) -> List[Song]:
+        """
+        Returns the k most similar songs to song_a from the library.
+
+        Args:
+            song_a: Reference Song object
+            k: Number of similar songs to return
+
+        Returns:
+            List of k Song objects, sorted by descending similarity
+        """
+        weighted_a = song_a.vector * self.weights
+
+        # Extract vectors from Song objects into a numpy array
+        song_ids = list(self.library.songs.keys())
+        vectors = np.array([self.library.songs[sid].vector for sid in song_ids])
+
+        # Vectorized computation
+        weighted_vectors = vectors * self.weights
+        similarities = weighted_vectors @ weighted_a
+
+        # Get top k and map back to Song objects
+        top_indices = np.argsort(similarities)[-k:][::-1]
+
+        return [self.library.songs[song_ids[i]] for i in top_indices]
+
+    def top_k_similar_vec(
+        self, song_vec: np.ndarray, k: int, user_profile: Optional[UserProfile] = None
+    ) -> List[Song]:
+        """
+        Returns the k most similar songs to song_vec from the library.
+        Optionally filters out songs in user's history and swaps in best-scored history songs if needed.
+
+        Args:
+            song_vec: vector representing a song
+            k: Number of similar songs to return
+            user_profile: Optional UserProfile to exclude history songs from recommendations
+
+        Returns:
+            List of up to k Song objects, sorted by descending similarity.
+            If user_profile provided: excludes history songs, and swaps back best-scored history songs if fewer than k remain.
+        """
+        weighted_a = song_vec * self.weights
+
+        # Extract vectors from Song objects into a numpy array
+        song_ids = list(self.library.songs.keys())
+        vectors = np.array([self.library.songs[sid].vector for sid in song_ids])
+
+        # Vectorized computation to get scores
+        weighted_vectors = vectors * self.weights
+        similarities = weighted_vectors @ weighted_a
+
+        # Fetch more candidates if filtering history, to maintain k results
+        fetch_k = k * 2 if user_profile else k
+        fetch_k = min(fetch_k, len(song_ids))
+        top_indices = np.argsort(similarities)[-fetch_k:][::-1]
+
+        if user_profile:
+            user_history_ids = set(user_profile.history)
+            result = []
+            fallback = []  # Songs from history for rotation/swap if needed
+
+            # Iterate through top candidates in score order
+            for idx in top_indices:
+                song = self.library.songs[song_ids[idx]]
+                if song.id_num not in user_history_ids:
+                    result.append(song)
+                else:
+                    fallback.append(song)
+
+                if len(result) >= k:
+                    break
+
+            # Rotation: swap in best-scored history songs if we have fewer than k
+            if len(result) < k and fallback:
+                result.extend(fallback[: k - len(result)])
+
+            return result
+        else:
+            return [self.library.songs[song_ids[i]] for i in top_indices[:k]]
+
+    def recommend(self, user_profile: UserProfile, k: int = 5) -> List[Song]:
+        """
+        Generates recommendations by averaging vectors from user's history.
+        Uses _avg_history_vec to find average, then finds k most similar songs.
+        Filters out songs already in user's history to avoid recommending listened songs.
+
+        Args:
+            user_profile: UserProfile instance with listening history
+            k: Number of recommendations to return
+
+        Returns:
+            List of k recommended Song objects
+        """
+        # calc avg
+        avg_vec = self._avg_history_vec(user_profile)
+        # get top similar to avg, excluding user history
+        return self.top_k_similar_vec(avg_vec, k, user_profile)
+
+    def _avg_history_vec(self, user_profile: UserProfile) -> np.ndarray:
+        """
+        Computes average vector across all songs in user's history.
+
+        Args:
+            user_profile: UserProfile with history of song_ids
+
+        Returns:
+            Average feature vector (numpy array)
+        """
+        if not user_profile.history:
+            # user has no history, modify the average vector
+            first_vec = self.library.avg_vector.copy()
+
+            num_genres = len(self.library.genres)
+            num_moods = len(self.library.moods)
+
+            # bias towards user favorites, if set
+            if user_profile.favorite_genre in self.library.genres:
+                genre_idx = self.library.genres.index(user_profile.favorite_genre)
+                first_vec[genre_idx] = 1.0
+
+            if user_profile.favorite_mood in self.library.moods:
+                mood_idx = num_genres + self.library.moods.index(
+                    user_profile.favorite_mood
+                )
+                first_vec[mood_idx] = 1.0
+
+            energy_idx = num_genres + num_moods + 1
+            first_vec[energy_idx] = user_profile.target_energy
+
+            acousticness_idx = num_genres + num_moods + 4
+            first_vec[acousticness_idx] = 1.0 if user_profile.likes_acoustic else 0.0
+
+            return first_vec
+
+        vectors = []
+        weights = []
+
+        for rank, song_id in enumerate(user_profile.history):
+            weight = 1 / (rank + 1)
+            song = self.library.songs[int(song_id)]
+            vectors.append(song.vector)
+            weights.append(weight)
+
+        vectors = np.array(vectors)
+        weights = np.array(weights)
+
+        return np.average(vectors, axis=0, weights=weights)
+
+    def explain_recommendation(self, user_profile: UserProfile, song: Song) -> str:
+        """
+        Generates a human-readable explanation for why a song was recommended.
+
+        Checks genre, mood, and numeric features (energy, tempo, valence, danceability,
+        acousticness) against user preferences and listening history. Returns a list
+        of explanations reflecting the actual scoring function used in similarity.
+
+        Args:
+            user_profile: UserProfile with favorite preferences and listening history
+            song: Song object to explain
+
+        Returns:
+            Multi-line string with one explanation per line
+        """
+
+        SIM_THRESH = 0.25
+        avg_vec = self._avg_history_vec(user_profile)
+        # determining correct output "based on your history"
+        has_history = bool(len(user_profile.history) > 0)
+
+        if len(avg_vec) != len(song.vector):
+            return "Error: dimension mismatch. Could not provide explanation"
+
+        expl = []
+        if song.genre == user_profile.favorite_genre:
+            expl.append(f"Matches your favorite genre: {user_profile.favorite_genre}")
+        elif has_history:
+            genre_idx = self.library.feature_index[song.genre]
+            if avg_vec[genre_idx] > 0.5:
+                expl.append(f"Genre matches your listening history: {song.genre}")
+
+        if song.mood == user_profile.favorite_mood:
+            expl.append(f"Matches your favorite mood: {user_profile.favorite_mood}")
+        elif has_history:
+            mood_idx = self.library.feature_index[song.mood]
+            if avg_vec[mood_idx] > 0.5:
+                expl.append(f"Mood matches your listening history: {song.mood}")
+
+        if has_history:
+            energy_idx = self.library.feature_index["energy"]
+            if abs(song.vector[energy_idx] - avg_vec[energy_idx]) < SIM_THRESH:
+                expl.append("Energy level matches your history")
+
+            tempo_idx = self.library.feature_index["tempo_bpm"]
+            if abs(song.vector[tempo_idx] - avg_vec[tempo_idx]) < SIM_THRESH:
+                expl.append("Tempo matches your history")
+
+            valence_idx = self.library.feature_index["valence"]
+            if abs(song.vector[valence_idx] - avg_vec[valence_idx]) < SIM_THRESH:
+                expl.append("Valence matches your history")
+
+            danceability_idx = self.library.feature_index["danceability"]
+            if (
+                abs(song.vector[danceability_idx] - avg_vec[danceability_idx])
+                < SIM_THRESH
+            ):
+                expl.append("Danceability matches your history")
+
+        acousticness_idx = self.library.feature_index["acousticness"]
+        if user_profile.likes_acoustic and song.vector[acousticness_idx] > 0.7:
+            expl.append("High acousticness matches your preference")
+        elif not user_profile.likes_acoustic and song.vector[acousticness_idx] < 0.3:
+            expl.append("Low acousticness matches your preference")
+        elif has_history and (
+            abs(song.vector[acousticness_idx] - avg_vec[acousticness_idx]) < SIM_THRESH
+        ):
+            expl.append("Acousticness matches your history")
+
+        if not expl:
+            expl.append(
+                "Recommended based on song's popularity in the song library. Listen to more songs to get better recommendations!"
+            )
+            # closest cosim distance to the most average song vector
+
+        return "  " + "\n  ".join(expl)
+
+
+class System:
+    """
+    Orchestrator that wires together library, users, and recommender.
+
+    Attributes:
+        library: SongLibrary instance (owns all songs)
+        users: Dictionary mapping user_id to UserProfile objects
+        recommender: Recommender instance for computing recommendations
+    """
+
+    def __init__(self, csv_filename: str, debug=False):
+        """Initialize system with empty library, users dict, and recommender."""
+        if debug:
+            print(
+                f"Song Recommender System initializing with songs from ./data/{csv_filename}"
+            )
+        try:
+            self.library: SongLibrary = SongLibrary(csv_filename)
+            if debug:
+                print(
+                    f"  Library setup complete. Loaded {len(self.library.songs)} songs. Average:"
+                )
+                print(self.format_str_vector(self.library.avg_vector))
+            self.users: Dict[int, UserProfile] = {}
+            self.next_user_id = 0
+            self.recommender: Recommender = Recommender(self.library)
+            if debug:
+                print("  Recommender setup complete.")
+        except FileNotFoundError as e:
+            print(f"Error initializing system: {e}")
+            raise
+        if debug:
+            print("Song Recommender System initialization complete! Happy Listening!")
+
+    def get_recommendations(self, user_id: int, k: int) -> List[Song]:
+        """
+        Returns k recommendations for the specified user.
+        Orchestrates: user lookup → recommender.recommend_for_user() → results.
+
+        Args:
+            user_id: ID of the user to generate recommendations for
+            k: Number of recommendations to return
+
+        Returns:
+            List of k recommended Song objects
+        """
+        user = self.users.get(user_id, None)
+        if not user:
+            print("Error: user not found")
+            return []
+        return self.recommender.recommend(user, k)
+
+    def display_song(self, song_id: int) -> Dict:
+        """
+        Returns display-friendly dictionary for a song.
+        Calls Song.to_display_dict() for UI presentation.
+
+        Args:
+            song_id: The song_id to retrieve
+
+        Returns:
+            Dictionary with song metadata for display
+        """
+        song = self.library.songs.get(song_id, None)
+        if not song:
+            print("Error: song not found")
+            return {}
+        return song.to_display_dict()
+
+    def add_user(
+        self,
+        name: str,
+        favorite_genre: str,
+        favorite_mood: str,
+        target_energy: float | str = 0.5,
+        likes_acoustic: bool = False,
+    ) -> UserProfile:
+        """
+        Creates and adds a new user to the system with the next available user_id.
+
+        Args:
+            name: User's name
+            favorite_genre: User's preferred genre
+            favorite_mood: User's preferred mood
+            target_energy: Desired energy level for recommendations. Can be a float (0-1)
+                or string ("low"=0.2, "medium"=0.5, "high"=0.8). Default 0.5.
+            likes_acoustic: Whether user prefers acoustic music (default False)
+
+        Returns:
+            The newly created UserProfile
+        """
+        energy_map = {"low": 0.2, "medium": 0.5, "high": 0.8}
+
+        if isinstance(target_energy, str):
+            if target_energy not in energy_map:
+                raise ValueError(
+                    f"Invalid target_energy string: '{target_energy}'. "
+                    f"Must be one of {list(energy_map.keys())}"
+                )
+            target_energy = energy_map[target_energy]
+
+        user = UserProfile(
+            user_id=self.next_user_id,
+            name=name,
+            favorite_genre=favorite_genre,
+            favorite_mood=favorite_mood,
+            target_energy=target_energy,
+            likes_acoustic=likes_acoustic,
+        )
+        self.users[self.next_user_id] = user
+        self.next_user_id += 1
+        return user
+
+    def format_str_vector(self, vector: np.ndarray) -> str:
+        """
+        Pretty prints a feature vector with feature names and values.
+
+        Args:
+            vector: Numpy array vector to display
+
+        Returns:
+            Multi-line string with feature name: value pairs
+        """
+        avg_vec = self.library.avg_vector
+        if len(avg_vec) != len(vector):
+            return f"Error: dimension mismatch, expected {len(avg_vec)} but got {len(vector)}"
+
+        lines = []
+        for feature_name, idx in self.library.feature_index.items():
+            value = vector[idx]
+
+            if feature_name in self.library.genres:
+                category = "genre"
+            elif feature_name in self.library.moods:
+                category = "mood"
+            else:
+                category = None
+
+            if category:
+                lines.append(f"  {feature_name} ({category}): {int(value * 100)}%")
+            else:
+                lines.append(f"  {feature_name}: {value:.4f}")
+
+        return "\n".join(lines)

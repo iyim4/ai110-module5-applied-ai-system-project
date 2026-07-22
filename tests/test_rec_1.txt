@@ -1,0 +1,176 @@
+Inital test with weights: double genre, triple mood
+
+Song Recommender System initializing with songs from ./data/songs.csv
+  Library setup complete. Loaded 10 songs. Average:
+  ambient (genre): 10%
+  indie pop (genre): 10%
+  jazz (genre): 10%
+  lofi (genre): 30%
+  pop (genre): 20%
+  rock (genre): 10%
+  synthwave (genre): 10%
+  chill (mood): 30%
+  focused (mood): 10%
+  happy (mood): 20%
+  intense (mood): 20%
+  moody (mood): 10%
+  relaxed (mood): 10%
+  tempo_bpm: 0.4522
+  energy: 0.5990
+  valence: 0.6500
+  danceability: 0.6630
+  acousticness: 0.5060
+  Recommender setup complete.
+Song Recommender System initialization complete! Happy Listening!
+============================================================
+User Profile: POP_FAN
+============================================================
+Name: Poppy
+Preferences: pop genre, energetic mood
+Target Energy: 0.8
+Likes Acoustic: False
+
+--- BEFORE LISTENING TO SONGS ---
+Top 3 recommendations:
+
+1. Gym Hero - Max Pulse
+  Matches your favorite genre: pop
+  Low acousticness matches your preference
+
+2. Sunrise City - Neon Echo
+  Matches your favorite genre: pop
+  Low acousticness matches your preference
+
+3. Midnight Coding - LoRoom
+  Recommended based on song's popularity in the song library. Listen to more songs to get better recommendations!
+
+Poppy just listened to Gym Hero
+Poppy just listened to Sunrise City
+Poppy just listened to Midnight Coding
+--- AFTER LISTENING TO 3 SONGS ---
+Top 3 recommendations:
+
+1. Midnight Coding - LoRoom
+  Genre matches your listening history: lofi
+  Mood matches your listening history: chill
+  Energy level matches your history
+  Tempo matches your history
+  Valence matches your history
+  Danceability matches your history
+
+2. Library Rain - Paper Lanterns
+  Genre matches your listening history: lofi
+  Mood matches your listening history: chill
+  Valence matches your history
+  Danceability matches your history
+
+3. Sunrise City - Neon Echo
+  Matches your favorite genre: pop
+  Energy level matches your history
+  Tempo matches your history
+  Valence matches your history
+  Danceability matches your history
+  Low acousticness matches your preference
+
+============================================================
+User Profile: LOFI_FAN
+============================================================
+Name: Chilly
+Preferences: lofi genre, relaxed mood
+Target Energy: 0.2
+Likes Acoustic: True
+
+--- BEFORE LISTENING TO SONGS ---
+Top 3 recommendations:
+
+1. Coffee Shop Stories - Slow Stereo
+  Matches your favorite mood: relaxed
+  High acousticness matches your preference
+
+2. Library Rain - Paper Lanterns
+  Matches your favorite genre: lofi
+  High acousticness matches your preference
+
+3. Midnight Coding - LoRoom
+  Matches your favorite genre: lofi
+  High acousticness matches your preference
+
+Chilly just listened to Coffee Shop Stories
+Chilly just listened to Library Rain
+Chilly just listened to Midnight Coding
+--- AFTER LISTENING TO 3 SONGS ---
+Top 3 recommendations:
+
+1. Library Rain - Paper Lanterns
+  Matches your favorite genre: lofi
+  Mood matches your listening history: chill
+  Energy level matches your history
+  Tempo matches your history
+  Valence matches your history
+  Danceability matches your history
+  High acousticness matches your preference
+
+2. Midnight Coding - LoRoom
+  Matches your favorite genre: lofi
+  Mood matches your listening history: chill
+  Energy level matches your history
+  Tempo matches your history
+  Valence matches your history
+  Danceability matches your history
+  High acousticness matches your preference
+
+3. Spacewalk Thoughts - Orbit Bloom
+  Mood matches your listening history: chill
+  Energy level matches your history
+  Tempo matches your history
+  Valence matches your history
+  Danceability matches your history
+  High acousticness matches your preference
+
+============================================================
+User Profile: ROCK_FAN
+============================================================
+Name: Rocky
+Preferences: rock genre, intense mood
+Target Energy: 0.8
+Likes Acoustic: False
+
+--- BEFORE LISTENING TO SONGS ---
+Top 3 recommendations:
+
+1. Storm Runner - Voltline
+  Matches your favorite genre: rock
+  Matches your favorite mood: intense
+  Low acousticness matches your preference
+
+2. Gym Hero - Max Pulse
+  Matches your favorite mood: intense
+  Low acousticness matches your preference
+
+3. Midnight Coding - LoRoom
+  Recommended based on song's popularity in the song library. Listen to more songs to get better recommendations!
+
+Rocky just listened to Storm Runner
+Rocky just listened to Gym Hero
+Rocky just listened to Midnight Coding
+--- AFTER LISTENING TO 3 SONGS ---
+Top 3 recommendations:
+
+1. Midnight Coding - LoRoom
+  Genre matches your listening history: lofi
+  Mood matches your listening history: chill
+  Energy level matches your history
+  Valence matches your history
+  Danceability matches your history
+
+2. Library Rain - Paper Lanterns
+  Genre matches your listening history: lofi
+  Mood matches your listening history: chill
+  Valence matches your history
+  Danceability matches your history
+
+3. Gym Hero - Max Pulse
+  Matches your favorite mood: intense
+  Valence matches your history
+  Danceability matches your history
+  Low acousticness matches your preference

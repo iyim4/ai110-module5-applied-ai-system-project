@@ -1,4 +1,5 @@
 ```mermaid
+%%{init: {'theme': 'auto'}}%%
 graph TD
     A["👤 User Input<br/>(Preferences, History)"] -->|feeds| B["User Profile<br/>(User Preferences<br/>& Listening History)"]
 
@@ -17,11 +18,10 @@ graph TD
     B -.->|history context| H
     D -.->|feature weights| H
 
-    style A fill:#e1f5ff
-    style G fill:#c8e6c9
-    style E fill:#fff3e0
-    style H fill:#f3e5f5
-    style B fill:#e3f2fd
-    style D fill:#fce4ec
-
+    style A fill:#4A90E2,stroke:#2E5C8A,color:#fff
+    style G fill:#7ED321,stroke:#5CA010,color:#fff
+    style E fill:#F5A623,stroke:#C77F1B,color:#fff
+    style H fill:#7B68EE,stroke:#5A4DB3,color:#fff
+    style B fill:#00ACC1,stroke:#00838F,color:#fff
+    style D fill:#EC407A,stroke:#AD1457,color:#fff
 ```

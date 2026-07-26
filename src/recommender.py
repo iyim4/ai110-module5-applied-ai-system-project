@@ -169,8 +169,6 @@ class SongLibrary:
         # Read CSV into DataFrame
         df = pd.read_csv(csv_path)
 
-        # id,title,artist,year,genre,mood,energy,tempo_bpm,valence,danceability,acousticness
-        # 1,Uptown Funk,Mark Ronson feat. Bruno Mars,2014,Pop,Upbeat,0.86,115,0.93,0.86,0.01
         # Validate CSV header
         expected_columns = [
             "id",

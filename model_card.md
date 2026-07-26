@@ -24,28 +24,37 @@ This music recommender system suggests songs to users based on their history. It
 
 ## 4. Data  
 
-- Data size: 10 songs
-- Data Set Averages:
-    - ambient (genre): 10%
-    - indie pop (genre): 10%
-    - jazz (genre): 10%
-    - lofi (genre): 30%
-    - pop (genre): 20%
-    - rock (genre): 10%
-    - synthwave (genre): 10%
-    - chill (mood): 30%
-    - focused (mood): 10%
-    - happy (mood): 20%
-    - intense (mood): 20%
-    - moody (mood): 10%
-    - relaxed (mood): 10%
-    - tempo_bpm: 0.4522
-    - energy: 0.5990
-    - valence: 0.6500
-    - danceability: 0.6630
-    - acousticness: 0.5060
-- No data added from base.
-- We would like to add hip hop and classical tracks in the future.
+- Synthetically created data using Claude AI.
+- **songs2.csv** Dataset of 27 top songs per decade from 1990s, 2000s, and 2010s
+    - attributes: id, title, artist, genre, mood, energy, tempo_bpm, valence, danceability, acousticness
+- **descriptions.csv** Dataset of brief descriptions of each genre and mood from songs2.csv
+    - attributes: id, type, category, description
+
+
+`songs2.csv` Data Set Averages:
+```
+Country (genre): 3%
+Dance (genre): 7%
+Electronic (genre): 11%
+Hiphop (genre): 14%
+Latin (genre): 3%
+Pop (genre): 29%
+R&B (genre): 18%
+Rap (genre): 3%
+Rock (genre): 7%
+Empowered (mood): 11%
+Grieving (mood): 7%
+Melancholic (mood): 22%
+Playful (mood): 14%
+Romantic (mood): 22%
+Upbeat (mood): 22%
+year: 0.5198
+tempo_bpm: 0.3860
+energy: 0.5978
+valence: 0.5096
+danceability: 0.6274
+acousticness: 0.2267
+```
 
 ## 5. Strengths  
 

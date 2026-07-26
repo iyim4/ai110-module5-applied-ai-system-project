@@ -31,7 +31,7 @@ Real recommendation systems like Youtube or Spotify use a combination of media d
 
 ### Architechture Overview
 
-- Data is loaded from songs.csv into the SongLibrary
+- Data is loaded from songs.csv and descriptions.csv into the SongLibrary
 - Users add songs they like
 - Recommender uses user history to suggest the most similar songs
  

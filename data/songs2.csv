@@ -1,0 +1,28 @@
+id,title,artist,year,genre,mood,energy,tempo_bpm,valence,danceability,acousticness
+1,Uptown Funk,Mark Ronson feat. Bruno Mars,2014,Pop,Upbeat,0.86,115,0.93,0.86,0.01
+2,Party Rock Anthem,LMFAO feat. Lauren Bennett and GoonRock,2011,Electronic,Upbeat,0.82,130,0.68,0.72,0.02
+3,Shape of You,Ed Sheeran,2017,Pop,Playful,0.65,96,0.93,0.83,0.58
+4,Closer,The Chainsmokers feat. Halsey,2016,Electronic,Melancholic,0.52,95,0.66,0.75,0.41
+5,Girls Like You,Maroon 5 feat. Cardi B,2017,Pop,Romantic,0.58,124,0.75,0.85,0.09
+6,We Found Love,Rihanna feat. Calvin Harris,2011,Dance,Upbeat,0.78,128,0.44,0.73,0.03
+7,Old Town Road,Lil Nas X feat. Billy Ray Cyrus,2019,Rap,Playful,0.62,136,0.64,0.88,0.06
+8,Somebody That I Used to Know,Gotye feat. Kimbra,2012,Pop,Melancholic,0.51,129,0.28,0.74,0.56
+9,Rolling in the Deep,Adele,2010,Pop,Empowered,0.77,105,0.51,0.73,0.11
+10,We Belong Together,Mariah Carey,2005,R&B,Melancholic,0.55,64,0.42,0.66,0.29
+11,Yeah!,Usher feat. Lil Jon and Ludacris,2004,Hiphop,Upbeat,0.81,105,0.75,0.86,0.03
+12,Low,Flo Rida feat. T-Pain,2007,Hiphop,Playful,0.75,119,0.55,0.82,0.02
+13,I Gotta Feeling,The Black Eyed Peas,2009,Dance,Upbeat,0.83,128,0.87,0.78,0.04
+14,How You Remind Me,Nickelback,2001,Rock,Empowered,0.72,173,0.35,0.45,0.02
+15,No One,Alicia Keys,2007,R&B,Romantic,0.58,94,0.55,0.62,0.31
+16,Boom Boom Pow,The Black Eyed Peas,2009,Hiphop,Empowered,0.87,130,0.42,0.7,0.03
+17,Let Me Love You,Mario,2004,R&B,Romantic,0.46,140,0.32,0.58,0.12
+18,Gold Digger,Kanye West feat. Jamie Foxx,2005,Hiphop,Playful,0.72,93,0.68,0.79,0.15
+19,Apologize,Timbaland feat. OneRepublic,2007,Electronic,Melancholic,0.48,157,0.22,0.44,0.06
+20,How Do I Live,LeAnn Rimes,1997,Country,Romantic,0.35,72,0.28,0.32,0.45
+21,Macarena (Bayside Boys Mix),Los Del Rio,1996,Latin,Upbeat,0.83,103,0.91,0.88,0.1
+22,Un-Break My Heart,Toni Braxton,1996,R&B,Grieving,0.32,68,0.18,0.31,0.4
+23,Foolish Games/You Were Meant for Me,Jewel,1996,Pop,Melancholic,0.28,74,0.22,0.29,0.72
+24,(Everything I Do) I Do It for You,Bryan Adams,1991,Rock,Romantic,0.42,66,0.32,0.28,0.35
+25,One Sweet Day,Mariah Carey & Boyz II Men,1995,R&B,Grieving,0.36,68,0.25,0.35,0.32
+26,Truly Madly Deeply,Savage Garden,1997,Pop,Romantic,0.4,79,0.45,0.42,0.29
+27,Candle in the Wind 1997/Something About the Way You Look Tonight,Elton John,1997,Pop,Melancholic,0.3,73,0.2,0.3,0.55

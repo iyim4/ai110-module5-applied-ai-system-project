@@ -9,7 +9,7 @@ from recommender import System
 
 def main() -> None:
     # init system
-    system = System("songs.csv", debug=True)
+    system = System("songs2.csv", debug=True)
 
     # Add example user: pop fan
     pop_fan = system.add_user(

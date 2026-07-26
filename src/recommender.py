@@ -34,6 +34,7 @@ class Song:
     id_num: int
     title: str
     artist: str
+    year: int
     genre: str
     mood: str
     energy: float
@@ -168,11 +169,14 @@ class SongLibrary:
         # Read CSV into DataFrame
         df = pd.read_csv(csv_path)
 
+        # id,title,artist,year,genre,mood,energy,tempo_bpm,valence,danceability,acousticness
+        # 1,Uptown Funk,Mark Ronson feat. Bruno Mars,2014,Pop,Upbeat,0.86,115,0.93,0.86,0.01
         # Validate CSV header
         expected_columns = [
             "id",
             "title",
             "artist",
+            "year",
             "genre",
             "mood",
             "energy",
@@ -197,18 +201,18 @@ class SongLibrary:
         encoder = OneHotEncoder(sparse_output=False, categories="auto")
         categorical_encoded = encoder.fit_transform(df[["genre", "mood"]])
 
-        # Normalize tempo_bpm to 0-1 range so it scales with other normalized features
+        # Normalize year, tempo_bpm to 0-1 range so it scales with other normalized features
         scaler = MinMaxScaler()
-        tempo_normalized = scaler.fit_transform(df[["tempo_bpm"]])
+        year_tempo_normalized = scaler.fit_transform(df[["year", "tempo_bpm"]])
 
         # Build vector for each song and create Song objects
         for idx, row in df.iterrows():
             # Concatenate features in order: [one-hot genre], [one-hot mood],
-            # energy, normalized tempo_bpm, valence, danceability, acousticness
+            # normalized year, normalized tempo_bpm, energy, valence, danceability, acousticness
             vector = np.concatenate(
                 [
                     categorical_encoded[idx],  # one-hot encoded genre + mood
-                    tempo_normalized[idx],  # normalized tempo_bpm
+                    year_tempo_normalized[idx],  # normalized year and tempo_bpm
                     [
                         row["energy"],
                         row["valence"],
@@ -223,6 +227,7 @@ class SongLibrary:
                 id_num=int(row["id"]),
                 title=row["title"],
                 artist=row["artist"],
+                year=row["year"],
                 genre=row["genre"],
                 mood=row["mood"],
                 energy=float(row["energy"]),
@@ -250,6 +255,8 @@ class SongLibrary:
             self.feature_index[mood] = idx
             idx += 1
 
+        self.feature_index["year"] = idx
+        idx += 1
         self.feature_index["tempo_bpm"] = idx
         idx += 1
         self.feature_index["energy"] = idx
@@ -302,7 +309,7 @@ class Recommender:
         num_genres = len(lib.genres)
         num_moods = len(lib.moods)
         num_numeric_features = (
-            5  # energy, tempo_bpm, valence, danceability, acousticness
+            6  # year, tempo_bpm, energy, valence, danceability, acousticness
         )
         vector_length = num_genres + num_moods + num_numeric_features
 
@@ -323,8 +330,9 @@ class Recommender:
 
         # Numeric features (each gets 1 index)
         numeric_features = [
-            "energy",
+            "year",
             "tempo_bpm",
+            "energy",
             "valence",
             "danceability",
             "acousticness",
@@ -367,6 +375,35 @@ class Recommender:
         b = b * self.weights
 
         return np.dot(a, b)
+
+    def top_k_similar_list(
+        self, song_a: Song, song_list: List[Song], k: int = 3
+    ) -> List[tuple[Song, float]]:
+        """
+        Returns the k most similar songs to song_a from a provided list of songs.
+
+        Args:
+            song_a: Reference Song object
+            song_list: List of Song objects to search from
+            k: Number of similar songs to return
+
+        Returns:
+            List of tuples (Song, similarity_score) sorted by descending similarity
+        """
+        weighted_a = song_a.vector * self.weights
+
+        # Extract vectors from Song objects into a numpy array
+        vectors = np.array([song.vector for song in song_list])
+
+        # Vectorized computation
+        weighted_vectors = vectors * self.weights
+        similarities = weighted_vectors @ weighted_a
+
+        # Get top k and map back to Song objects with scores
+        k = min(k, len(song_list))  # Ensure k doesn't exceed list size
+        top_indices = np.argsort(similarities)[-k:][::-1]
+
+        return [(song_list[i], float(similarities[i])) for i in top_indices]
 
     def top_k_similar(self, song_a: Song, k: int) -> List[Song]:
         """
@@ -482,7 +519,6 @@ class Recommender:
             first_vec = self.library.avg_vector.copy()
 
             num_genres = len(self.library.genres)
-            num_moods = len(self.library.moods)
 
             # bias towards user favorites, if set
             if user_profile.favorite_genre in self.library.genres:
@@ -495,10 +531,10 @@ class Recommender:
                 )
                 first_vec[mood_idx] = 1.0
 
-            energy_idx = num_genres + num_moods + 1
+            energy_idx = self.library.feature_index["energy"]
             first_vec[energy_idx] = user_profile.target_energy
 
-            acousticness_idx = num_genres + num_moods + 4
+            acousticness_idx = self.library.feature_index["acousticness"]
             first_vec[acousticness_idx] = 1.0 if user_profile.likes_acoustic else 0.0
 
             return first_vec

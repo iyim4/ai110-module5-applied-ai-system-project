@@ -2,9 +2,15 @@
 
 ## Project Summary
 
-Welcome to **Musixplore 1.0**, a music recommender system
+> Welcome to **Musixplore 2.0**, a music recommender system with RAG-powered Natural Language Explanations!
+>
+> New Features:
+> - natural language queries: ask about your music taste or why a song was recommended, in english!
+> - streamlit app UI
+> - expanded music library for more explorations
+> 
 
-Features:
+Musixplore 1.0 Features:
 
 - Represent songs and a user "taste profile" as data
 - Uses cosine similarit to turn that data into recommendations
@@ -12,6 +18,7 @@ Features:
 
 
 View all features on the [model card here.](./model_card.md)
+
 ---
 
 ## How The System Works
@@ -22,6 +29,13 @@ Real recommendation systems like Youtube or Spotify use a combination of media d
 - The User Profile contains basic information about the user and a list of the most recently listend-to songs.
 - The Recommender system uses a weighted cosine simliarity scoring algorithm to compute scores for each song, based on the user's "most average" song vector, which is calculated using the user's most recently listened-to songs.
 
+### Architechture Overview
+
+- Data is loaded from songs.csv into the SongLibrary
+- Users add songs they like
+- Recommender uses user history to suggest the most similar songs
+ 
+[View the full architecture diagram here](./diagrams/architecture.mmd)
 
 ## Getting Started
 
@@ -54,7 +68,7 @@ Run the starter tests with:
 pytest
 ```
 
-You can add more tests in `tests/test_recommender.py`.
+You can add more tests in `tests/test_rec.py`.
 
 ---
 
@@ -105,7 +119,13 @@ Top 3 recommendations:
 ```
 ---
 
-## Experiments You Tried
+## Design Decisions
+
+For the AI feature extension, I added RAG with recommended song explanations into a prose/human readable format
+
+In addition, I also plan to add a simple GUI thorugh a streamlit app to make it easier for users.
+
+## Experiments I Tried
 
 I tried tuning weights (AKA hyperparameter tuning). Find results in the [tests folder](./tests/)
 - double genre and triple mood was better than double energy and half genre, the latter which had more of a "filter bubble" effect
@@ -129,7 +149,7 @@ Write 1 to 2 paragraphs here about what you learned:
 - I love recommender systems, and am glad I can "show what I know": in-class concepts actually being used outside of class!
 - Garbage in, garbage out: your system is only limited by your data. In this case, my system suffers from a small dataset size (10 entries) which would be a stretch goal to add
 
-## UML Diagram
+## UML Class Diagram
 ```mermaid
 classDiagram
     class Song {

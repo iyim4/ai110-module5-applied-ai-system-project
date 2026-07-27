@@ -2,6 +2,7 @@ from typing import List, Dict, Optional
 from dataclasses import dataclass, asdict
 from pathlib import Path
 from collections import deque
+import csv
 
 import numpy as np
 import pandas as pd
@@ -16,7 +17,7 @@ class Song:
     Pure data holder for a song and its audio features.
 
     Attributes:
-        song_id: Unique string identifier for the song
+        song_id: Unique int identifier for the song
         id_num: Integer index matching position in SongLibrary
         title: Song title
         artist: Artist name
@@ -30,8 +31,8 @@ class Song:
         vector: Computed feature vector for similarity computation (numpy array)
     """
 
-    song_id: str
-    id_num: int
+    song_id: int  # TODO they are ints. see if we can combine them. this field gets casted to str
+    id_num: int  # this is int, value i need
     title: str
     artist: str
     year: int
@@ -60,6 +61,35 @@ class Song:
         Returns:
             Dict with song metadata for UI presentation (excludes vector)
         """
+        d = asdict(self)
+        d.pop("vector")
+        return d
+
+
+@dataclass
+class Description:
+    """
+    Pure data holder for a description of genre or mood.
+
+    Attributes:
+        description_id: Unique int identifier for the description
+        name: Genre or Mood name
+        type: "genre" or "mood"
+        description: 1-sentence description (recommended <150 characters)
+    """
+
+    description_id: int
+    name: str  # what it is
+    type: str  # genre or mood
+    description: str  # main body text
+
+    def to_dict(self) -> Dict:
+        """
+        Converts description to a dictionary with field names as keys and values.
+
+        Returns:
+            Dict with all song fields and their values
+        """
         return asdict(self)
 
 
@@ -78,14 +108,6 @@ class UserProfile:
         likes_acoustic: Whether user prefers acoustic music
     """
 
-    user_id: int
-    name: str
-    history: deque[int]
-    favorite_genre: str
-    favorite_mood: str
-    target_energy: float
-    likes_acoustic: bool
-
     def __init__(
         self,
         user_id: int,
@@ -94,6 +116,7 @@ class UserProfile:
         favorite_mood: str,
         target_energy: float = 0.5,
         likes_acoustic: bool = False,
+        debug: bool = False,
     ) -> None:
         self.user_id = user_id
         self.name = name
@@ -102,6 +125,7 @@ class UserProfile:
         self.target_energy = target_energy
         self.likes_acoustic = likes_acoustic
         self.history = deque()
+        self.debug = debug
 
     def add_to_history(self, song_name: str, song_id: int) -> None:
         """
@@ -120,7 +144,8 @@ class UserProfile:
             self.history.pop()
         # add new song
         self.history.appendleft(song_id)
-        print(f"{self.name} just listened to {song_name}")
+        if self.debug:
+            print(f"{self.name} just listened to {song_name}")
 
 
 class SongLibrary:
@@ -135,39 +160,61 @@ class SongLibrary:
         avg_vector: Average feature vector across all songs in library
     """
 
-    songs: Dict[int, Song] = {}  # might be obsolete if we have song_df
-    genres: list[str] = []
-    moods: list[str] = []
-    song_df: pd.DataFrame
-    avg_vector: np.ndarray
-    feature_index: Dict[str, int] = {}  # maps feature names to vector indices
+    DEFAULT_DESCRIPTION = "No description found."
 
-    def __init__(self, csv_filename: str):
+    def __init__(
+        self,
+        songs_csv_filename: str,
+        descriptions_csv_filename: str = "",
+        debug: bool = False,
+    ):
         """Initialize song library by filename (searches in ../data/)."""
+
+        # init instance variables
+        self.songs: Dict[int, Song] = {}  # might be obsolete if we have song_df
+        self.genres: list[str] = []
+        self.genre_descriptions: Dict[str, Description] = {}
+        self.moods: list[str] = []
+        self.mood_descriptions: Dict[str, Description] = {}
+        self.song_df: pd.DataFrame
+        self.avg_vector: np.ndarray
+        self.feature_index: Dict[str, int] = {}  # maps feature names to vector indices
+        self.debug = debug
+
         # Locate the data folder relative to this file
         current_dir = Path(__file__).parent
         project_root = current_dir.parent
         data_dir = project_root / "data"
 
-        csv_path = data_dir / csv_filename
-        if not csv_path.exists():
+        songs_csv_path = data_dir / songs_csv_filename
+        if not songs_csv_path.exists():
             raise FileNotFoundError(
-                f"CSV file '{csv_filename}' not found at {csv_path}"
+                f"CSV file '{songs_csv_filename}' not found at {songs_csv_path}"
             )
+        self._load_songs(str(songs_csv_path))
 
-        self._load(str(csv_path))
+        if descriptions_csv_filename == "":
+            if self.debug:
+                print("skipping loading descriptions")
+        else:
+            descriptions_csv_path = data_dir / descriptions_csv_filename
+            if not descriptions_csv_path.exists():
+                raise FileNotFoundError(
+                    f"CSV file '{descriptions_csv_filename}' not found at {descriptions_csv_path}"
+                )
+            self._load_descriptions(str(descriptions_csv_path))
 
-    def _load(self, csv_path: str) -> None:
+    def _load_songs(self, songs_csv_path: str) -> None:
         """
         Loads songs from CSV file and builds Song objects with normalized vectors.
         Internal method: parses CSV → DataFrame → normalizes features + one-hot encodes →
         computes vectors → creates Song objects.
 
         Args:
-            csv_path: Path to the CSV file containing song data
+            songs_csv_path: Path to the CSV file containing song data
         """
         # Read CSV into DataFrame
-        df = pd.read_csv(csv_path)
+        df = pd.read_csv(songs_csv_path)
 
         # Validate CSV header
         expected_columns = [
@@ -221,7 +268,7 @@ class SongLibrary:
             )
 
             song = Song(
-                song_id=str(row["id"]),
+                song_id=int(row["id"]),
                 id_num=int(row["id"]),
                 title=row["title"],
                 artist=row["artist"],
@@ -235,6 +282,7 @@ class SongLibrary:
                 acousticness=float(row["acousticness"]),
                 vector=vector,
             )
+            # add to song dict
             self.songs[int(row["id"])] = song
 
         # create average vector
@@ -264,6 +312,72 @@ class SongLibrary:
         self.feature_index["danceability"] = idx
         idx += 1
         self.feature_index["acousticness"] = idx
+
+        if self.debug:
+            print(f"Successfully loaded {len(self.songs)} songs from {songs_csv_path}")
+
+    def _load_descriptions(self, descriptions_csv_path: str) -> None:
+        """
+        Loads descriptions from CSV file.
+        Internal method: parses CSV → populates the corresponding descriptions dictionary
+
+        Args:
+            descriptions_csv_path: Path to the CSV file containing description data
+        """
+
+        with open(descriptions_csv_path, "r", encoding="utf-8") as f:
+            reader = csv.reader(f)
+
+            # Read and validate header
+            try:
+                header = next(reader)
+            except StopIteration:
+                print("Error: descriptions CSV file is empty")
+                return
+
+            if header != ["id", "type", "name", "description"]:
+                print(
+                    f"Error: CSV header mismatch. Expected ['id', 'type', 'name', 'description'], got {header}"
+                )
+                return
+
+            # Process each line
+            for line_num, row in enumerate(reader, start=2):
+                if len(row) != 4:
+                    print(
+                        f"Error: Line {line_num} has invalid format. Expected 4 fields, got {len(row)}"
+                    )
+                    continue
+
+                try:
+                    description_id = int(row[0])
+                    desc_type = row[1].strip()
+                    name = row[2].strip()
+                    description_text = row[3].strip()
+
+                    desc = Description(
+                        description_id=description_id,
+                        name=name,
+                        type=desc_type,
+                        description=description_text,
+                    )
+
+                    if desc_type == "genre":
+                        self.genre_descriptions[name] = desc
+                    elif desc_type == "mood":
+                        self.mood_descriptions[name] = desc
+                    else:
+                        print(
+                            f"Error: Line {line_num} has invalid type '{desc_type}'. Must be 'genre' or 'mood'"
+                        )
+
+                except ValueError:
+                    print(f"Error: Line {line_num} has invalid description_id")
+                    continue
+        if self.debug:
+            print(
+                f"Successfully loaded {len(self.mood_descriptions)} mood and {len(self.genre_descriptions)} genre descriptions from {descriptions_csv_path}"
+            )
 
 
 class Recommender:
@@ -639,14 +753,21 @@ class System:
         recommender: Recommender instance for computing recommendations
     """
 
-    def __init__(self, csv_filename: str, debug=False):
+    def __init__(
+        self, songs_csv_filename: str, descriptions_csv_filename: str = "", debug=False
+    ):
         """Initialize system with empty library, users dict, and recommender."""
+        self.debug = debug
         if debug:
             print(
-                f"Song Recommender System initializing with songs from ./data/{csv_filename}"
+                f"Song Recommender System initializing with songs from ./data/{songs_csv_filename}"
             )
         try:
-            self.library: SongLibrary = SongLibrary(csv_filename)
+            self.library: SongLibrary = SongLibrary(
+                songs_csv_filename=songs_csv_filename,
+                descriptions_csv_filename=descriptions_csv_filename,
+                debug=debug,
+            )
             if debug:
                 print(
                     f"  Library setup complete. Loaded {len(self.library.songs)} songs. Average:"
@@ -737,6 +858,7 @@ class System:
             favorite_mood=favorite_mood,
             target_energy=target_energy,
             likes_acoustic=likes_acoustic,
+            debug=self.debug,
         )
         self.users[self.next_user_id] = user
         self.next_user_id += 1

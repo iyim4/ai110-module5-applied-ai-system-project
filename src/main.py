@@ -7,15 +7,13 @@ This file helps you quickly run and test your recommender.
 from recommender import System
 
 
-def main() -> None:
-    # init system
-    system = System("songs2.csv", debug=True)
+def popfan(system: System):
 
     # Add example user: pop fan
     pop_fan = system.add_user(
         name="Poppy",
-        favorite_genre="pop",
-        favorite_mood="energetic",
+        favorite_genre="Pop",
+        favorite_mood="Upbeat",
         target_energy="high",  # target_energy=0.8, also works
         likes_acoustic=False,
     )
@@ -29,10 +27,10 @@ def main() -> None:
 
     print("Top 3 recommendations:\n")
     for i, song in enumerate(recommendations, 1):
-        print(f"{i}. {song.title} - {song.artist}")
-        explanation = system.recommender.explain_recommendation(pop_fan, song)
-        print(explanation)
-        print()
+        print(f"{i}. {song.title} - {song.artist}", song.to_display_dict())
+        # explanation = system.recommender.explain_recommendation(pop_fan, song)
+        # print(explanation)
+        # print()
 
     # listen to 3 songs
     pop_fan.add_to_history(recommendations[0].title, recommendations[0].id_num)
@@ -45,10 +43,43 @@ def main() -> None:
 
     print("Top 3 recommendations:\n")
     for i, song in enumerate(recommendations, 1):
-        print(f"{i}. {song.title} - {song.artist}")
-        explanation = system.recommender.explain_recommendation(pop_fan, song)
-        print(explanation)
-        print()
+        print(f"{i}. {song.title}", song.to_display_dict())
+        # explanation = system.recommender.explain_recommendation(pop_fan, song)
+        # print(explanation)
+        # print()
+
+
+def data_test(system: System):
+    # test whether data loads properly
+
+    # genres and moods
+    print("genres")
+    for name, desc_obj in system.library.genre_descriptions.items():
+        print("  ", desc_obj.to_dict())
+        # print("  ", name, desc_obj.description_id, desc_obj.name, desc_obj.description)
+
+    print("moods")
+    for name, desc_obj in system.library.mood_descriptions.items():
+        print("  ", desc_obj.to_dict())
+        # print("  ", name, desc_obj.description_id, desc_obj.name, desc_obj.description)
+
+    # songs
+    print("songs")
+    for _, song in system.library.songs.items():
+        print(song.to_display_dict())
+
+
+def main() -> None:
+    # init system
+    songs = "songs2.csv"
+    desc = "descriptions.csv"
+    system = System(
+        songs_csv_filename=songs, descriptions_csv_filename=desc, debug=True
+    )
+
+    data_test(system)
+
+    # popfan(system)
 
 
 if __name__ == "__main__":

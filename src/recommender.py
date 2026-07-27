@@ -172,6 +172,7 @@ class SongLibrary:
 
         # init instance variables
         self.songs: Dict[int, Song] = {}  # might be obsolete if we have song_df
+        # TODO combine genre_descriptions and genres: genres is redundant
         self.genres: list[str] = []
         self.genre_descriptions: Dict[str, Description] = {}
         self.moods: list[str] = []
@@ -378,6 +379,39 @@ class SongLibrary:
             print(
                 f"Successfully loaded {len(self.mood_descriptions)} mood and {len(self.genre_descriptions)} genre descriptions from {descriptions_csv_path}"
             )
+
+        # fill in null entries
+        missing: List[str] = []
+        unique_id = len(self.genre_descriptions)
+        for g in self.genres:
+            if g not in self.genre_descriptions:
+                self.genre_descriptions[g] = Description(
+                    unique_id, g, "genre", self.DEFAULT_DESCRIPTION
+                )
+                unique_id += 1
+                missing.append(f"{g} (genre)")
+        for m in self.moods:
+            if m not in self.mood_descriptions:
+                self.mood_descriptions[m] = Description(
+                    unique_id, m, "mood", self.DEFAULT_DESCRIPTION
+                )
+                unique_id += 1
+                missing.append(f"{m} (mood)")
+
+        if self.debug:
+            if missing:
+                print(
+                    f"Warning loading descriptions! The following were defined in the songs dataset but not in descriptions dataset:",
+                    ", ".join(missing),
+                )
+            else:
+                print("Successfully loaded descriptions with no missing data")
+
+    def get_description_for_genre(self, name: str):
+        return self.genre_descriptions.get(name, self.DEFAULT_DESCRIPTION)
+
+    def get_description_for_mood(self, name: str):
+        return self.mood_descriptions.get(name, self.DEFAULT_DESCRIPTION)
 
 
 class Recommender:

@@ -3,12 +3,19 @@ from dataclasses import dataclass, asdict
 from pathlib import Path
 from collections import deque
 import csv
+import os
+from dotenv import load_dotenv
+from anthropic import Anthropic
+from google import genai
 
 import numpy as np
 import pandas as pd
 from sklearn.preprocessing import OneHotEncoder, MinMaxScaler
 
 MAX_USER_HISTORY_LEN = 10
+load_dotenv()  # needed to access env variables
+
+# pylint: disable=pointless-string-statement
 
 
 @dataclass
@@ -39,7 +46,7 @@ class Song:
     genre: str
     mood: str
     energy: float
-    tempo_bpm: float
+    tempo_bpm: int
     valence: float
     danceability: float
     acousticness: float
@@ -277,7 +284,9 @@ class SongLibrary:
                 genre=row["genre"],
                 mood=row["mood"],
                 energy=float(row["energy"]),
-                tempo_bpm=float(row["tempo_bpm"]),
+                tempo_bpm=int(
+                    row["tempo_bpm"]
+                ),  # NOT the same as the normalized tempo_bpm stored in df
                 valence=float(row["valence"]),
                 danceability=float(row["danceability"]),
                 acousticness=float(row["acousticness"]),
@@ -401,16 +410,24 @@ class SongLibrary:
         if self.debug:
             if missing:
                 print(
-                    f"Warning loading descriptions! The following were defined in the songs dataset but not in descriptions dataset:",
+                    f"  Warning! Missing description data (in songs but not descriptions):",
                     ", ".join(missing),
                 )
             else:
-                print("Successfully loaded descriptions with no missing data")
+                print("  No missing description data found")
 
     def get_description_for_genre(self, name: str):
+        if self.debug and (name not in self.genre_descriptions):
+            print(
+                "get_description_for_genre ERROR! genre ", name, "not in descriptions!"
+            )
         return self.genre_descriptions.get(name, self.DEFAULT_DESCRIPTION)
 
     def get_description_for_mood(self, name: str):
+        if self.debug and (name not in self.mood_descriptions):
+            print(
+                "get_description_for_genre ERROR! mood ", name, "not in descriptions!!"
+            )
         return self.mood_descriptions.get(name, self.DEFAULT_DESCRIPTION)
 
 
@@ -527,6 +544,7 @@ class Recommender:
     ) -> List[tuple[Song, float]]:
         """
         Returns the k most similar songs to song_a from a provided list of songs.
+        WARNING! similarity scores are arbitrary - this is a bug. TODO (vectors unnormalized somehwere?)
 
         Args:
             song_a: Reference Song object
@@ -776,6 +794,212 @@ class Recommender:
 
         return "  " + "\n  ".join(expl)
 
+    def _call_gemini(self, contents: str, metadata=False) -> tuple[bool, str, str]:
+        """
+        Call Google Gemini API with the given contents.
+
+        Args:
+            contents: Prompt text to send to Gemini
+            metadata: If True, include token usage and response metadata in return value
+
+        Returns:
+            Tuple of (success, message, metadata_str) where:
+            - success (bool): True if API call succeeded, False otherwise
+            - message (str): Response text on success, error message on failure
+            - metadata_str (str): Formatted metadata string if metadata=True, empty string otherwise
+        """
+        try:
+            model = os.getenv("GEMINI_MODEL")
+            if not model:
+                raise ValueError(
+                    "Error connecting to AI - model not found in .env file"
+                )
+            api_key = os.getenv("GEMINI_API_KEY")
+            if not api_key:
+                raise ValueError(
+                    "Error connecting to AI - api_key not found in .env file"
+                )
+            client = genai.Client(api_key=api_key)
+
+            response = client.models.generate_content(model=model, contents=contents)
+
+            if not response or response.text:
+                raise ValueError("Empty response")
+
+            metadata_str = ""
+            if metadata:
+                metadata_lines = []
+                usage = response.usage_metadata
+                if usage:
+                    metadata_lines.append(f"Prompt tokens: {usage.prompt_token_count}")
+                    metadata_lines.append(
+                        f"Response tokens: {usage.candidates_token_count}"
+                    )
+                    metadata_lines.append(f"Total tokens: {usage.total_token_count}")
+                    metadata_lines.append(
+                        f"Cached tokens: {usage.cached_content_token_count}"
+                    )
+                    metadata_lines.append(
+                        f"Thoughts tokens: {usage.thoughts_token_count}"
+                    )
+
+                metadata_lines.append(f"Model version: {response.model_version}")
+                metadata_lines.append(f"Response ID: {response.response_id}")
+
+                if response.candidates:
+                    for idx, candidate in enumerate(response.candidates):
+                        metadata_lines.append(
+                            f"Candidate {idx} - Finish reason: {candidate.finish_reason}"
+                        )
+                        metadata_lines.append(
+                            f"Candidate {idx} - Safety ratings: {candidate.safety_ratings}"
+                        )
+                        metadata_lines.append(
+                            f"Candidate {idx} - Avg logprobs: {candidate.avg_logprobs}"
+                        )
+
+                metadata_lines.append(f"Prompt feedback: {response.prompt_feedback}")
+                metadata_lines.append(f"Function calls: {response.function_calls}")
+
+                metadata_str = "\n".join(metadata_lines)
+
+            return (True, str(response.text), metadata_str)
+        except Exception as e:
+            return (False, str(e), "")
+
+    def _arrange_prompt(
+        self,
+        user_profile: UserProfile,
+        song: Song,
+        desc: str,
+        similar_songs: List[tuple[Song, float]],
+        genre_descriptions: list[Description],
+        mood_descriptions: list[Description],
+    ) -> str:
+        """arragnes parts"""
+
+        def one_line_attribute(song: Song) -> str:
+            return f"{song.title} by {song.artist}, genre {song.genre}, mood {song.mood}, energy {song.energy:.1f}, tempo {song.tempo_bpm} "
+
+        def one_line_desc(desc: Description) -> str:
+            return f"{desc.name}: {desc.description}"
+
+        header = f"You are an assistant explaining why a song was recommended to user {user_profile.name}."
+
+        question = f"[User Question]: Why was this song recommended to me?"
+
+        song_info = "[Info about this song] " + one_line_attribute(song)
+
+        match_data = "[Deterministic Match Data]\n" + desc
+
+        similar_lst: list[str] = ["[Similar Songs in Your History]"]
+        for song, sim_score in similar_songs:
+            similar_lst.append(f"{sim_score}% similar: " + one_line_attribute(song))
+        similar = "\n".join(similar_lst)
+
+        genre_lst = ["[Genre Context]"]
+        for g in genre_descriptions:
+            genre_lst.append(one_line_desc(g))
+        genre = "\n".join(genre_lst)
+
+        mood_lst = ["[Mood Context]"]
+        for m in mood_descriptions:
+            mood_lst.append(one_line_desc(m))
+        mood = "\n".join(mood_lst)
+
+        # arrange
+        parts = [header, question, song_info, match_data, similar, genre, mood]
+        arranged = "\n\n".join(parts)
+
+        """
+        output from 7-26-26
+        **** contents to be sent to AI: *****
+        You are an assistant explaining why a song was recommended to user Poppy.
+
+        [User Question]: Why was Rolling in the Deep recommended to me?
+
+        [Info about this song] Rolling in the Deep by Adele, genre Pop, mood Empowered, energy 0.8, tempo 105 
+
+        [Deterministic Match Data]
+        Matches your favorite genre: Pop
+        Energy level matches your history
+        Tempo matches your history
+        Danceability matches your history
+        Low acousticness matches your preference
+
+        [Similar Songs in Your History]
+        6.790161245775721% similar: Uptown Funk by Mark Ronson feat. Bruno Mars, genre Pop, mood Upbeat, energy 0.9, tempo 115 
+        6.605250455932902% similar: Shape of You by Ed Sheeran, genre Pop, mood Playful, energy 0.7, tempo 96 
+        6.493159319159903% similar: Girls Like You by Maroon 5 feat. Cardi B, genre Pop, mood Romantic, energy 0.6, tempo 124 
+
+        [Genre Context]
+        Pop: Bright, polished production with catchy melodies, simple structures, and hooks that stick in your head instantly.
+
+        [Mood Context]
+        Playful: Light, bouncy rhythms with bright instrumentation, quirky melodic twists, and an energetic, carefree bounce.
+        Romantic: Warm, smooth melodies with tender vocals, soft dynamics, and lush harmonies that feel intimate and close.
+        Upbeat: Fast tempos, bright major-key melodies, punchy beats, and an overall high-energy, feel-good bounce.
+        Empowered: Bold, driving rhythms with soaring melodies, strong bass, and anthemic builds that make you feel unstoppable.
+        TESTING
+        """
+
+        return arranged
+
+    def explain_recommendation_ai(self, user_profile: UserProfile, song: Song) -> str:
+        # harness to get an ai explanation why a songs was recommended
+        """
+        connect:
+        system - current song data/attributes
+
+        song explanations via explain_recommendataion (the old version) bc it does have some comparisons
+        top 3 similar songs from user history and their full attributes
+
+        genre explanations via get_description_for_genre/mood for all songs mentionsed
+
+        prompt header,
+
+        send to llm
+
+        return string explanation, print metadata if debug is true
+        """
+        # convert user song ids to actual song objects
+        user_history = [self.library.songs[song] for song in user_profile.history]
+        # get simlar songs
+        similar_songs = self.top_k_similar_list(song, user_history)
+
+        # get genre descriptions
+        genres: set[str] = set({song.genre})
+        genres.update([s.genre for s, _ in similar_songs])
+        genre_descriptions = []
+        for g in genres:
+            genre_descriptions.append(self.library.get_description_for_genre(g))
+
+        # get mood descriptions
+        moods: set[str] = set({song.mood})
+        moods.update([m.mood for m, _ in similar_songs])
+        mood_descriptions = []
+        for m in moods:
+            mood_descriptions.append(self.library.get_description_for_mood(m))
+
+        # get dterministic description
+        desc = self.explain_recommendation(user_profile, song)
+
+        contents = self._arrange_prompt(
+            user_profile,
+            song,
+            desc,
+            similar_songs,
+            genre_descriptions,
+            mood_descriptions,
+        )
+
+        print("**** contents to be sent to AI: *****")
+        print(contents)
+
+        # success, response, metadata = self._call_gemini(contents, metadata=True)
+        # return response if success else ""
+        return "TESTING"
+
 
 class System:
     """
@@ -925,6 +1149,9 @@ class System:
 
             if category:
                 lines.append(f"  {feature_name} ({category}): {int(value * 100)}%")
+            elif feature_name == "tempo_bpm":
+                # TODO can un-normalized since we know the min and max, and used min-max scaling
+                lines.append(f"  {feature_name}: {value} (normalized)")
             else:
                 lines.append(f"  {feature_name}: {value:.4f}")
 

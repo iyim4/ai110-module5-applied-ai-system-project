@@ -4,7 +4,7 @@ Command line runner for the Music Recommender Simulation.
 This file helps you quickly run and test your recommender.
 """
 
-from recommender import System
+from MusixploreSystem import System
 
 
 def popfan(system: System):

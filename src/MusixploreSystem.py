@@ -2,7 +2,7 @@ from typing import List, Dict
 import numpy as np
 from SongLibrary import SongLibrary, Song
 from UserProfile import UserProfile
-from recommender import Recommender
+from Recommender import Recommender
 
 class System:
     """

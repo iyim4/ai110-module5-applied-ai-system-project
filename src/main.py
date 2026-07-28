@@ -234,8 +234,8 @@ def main() -> None:
     # data_test(system)
 
     # popfan(system)
-    # popfan_ai(system)
-    popfan_ai_nodebug(system)
+    popfan_ai(system)
+    # popfan_ai_nodebug(system)
 
     # test_contents(system)
 

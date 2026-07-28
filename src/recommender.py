@@ -5,6 +5,34 @@ import numpy as np
 from SongLibrary import SongLibrary, Song, Description
 from UserProfile import UserProfile
 
+ROLE = "<role>You are a music recommendation assistant. Your job is to explain, in a warm, conversational tone, why a specific song was recommended the user.</role>"
+
+RULES = """<constraints>
+- Use only the data provided below — no outside facts about the artist, song, lyrics, charts, or biography.
+- Write 2-3 flowing sentences, no bullets or headers. Pick the 2-3 strongest reasons, don't list everything.
+- You may name at most one similar song, only if it strengthens the explanation.
+- Write in second person, addressing the user directly. Never use first person (e.g. I think). The explanation describes the match, not your reasoning process.
+</constraints>
+
+<mood_bridging>
+Compare the recommended song's mood to the user history song's mood:
+1. SAME DIRECTION (both positive/high-energy, just different labels, e.g. "Upbeat" vs. "Empowered") → connect additively ("X features... and Y shares that same..."). Never use "even though" or "despite" here.
+2. OPPOSING (different energy/valence) → find a shared musical element (tempo, rhythm, instrumentation, dynamics) and use it as a bridge: acknowledge the mood difference, then pivot to what still connects them.
+3. OPPOSING with no shared element → state the mood difference honestly, don't force a connection.
+</mood_bridging>
+"""
+
+EXAMPLE = """<example>
+<song_data>
+<recommended_song> Rolling in the Deep by Adele, Pop genre, Empowered mood, high energy, mid tempo [Mood Description] Empowered: Bold, driving rhythms with soaring melodies, strong bass, and anthemic builds that make you feel unstoppable. [Genre Description] Pop: Bright, polished production with catchy melodies, simple structures, and hooks that stick in your head instantly.</recommended_song>
+<most_similar_history_song> Uptown Funk by Mark Ronson feat. Bruno Mars, Pop genre, Upbeat mood, high energy, mid tempo. [Mood Description] Upbeat: Fast tempos, bright major-key melodies, punchy beats, and an overall high-energy, feel-good bounce.. [Genre Description] Pop: Bright, polished production with catchy melodies, simple structures, and hooks that stick in your head instantly.</most_similar_history_song>
+<deterministic_match_data>
+Matches user favorites: genre, Low acousticness
+Matches user history: energy, tempo, danceability</deterministic_match_data>
+</song_data>
+</example>
+""" 
+
 class Recommender:
     """
     Computes song similarity and generates recommendations using weighted vectors.
@@ -565,33 +593,9 @@ class Recommender:
         def one_line_desc(desc: Description) -> str:
             return f"{desc.name}: {desc.description}"
 
-        role = "<role>You are a music recommendation assistant. Your job is to explain, in a warm, conversational tone, why a specific song was recommended the user.</role>"
-
-        rules = """<constraints>
-- Use only the data provided below — no outside facts about the artist, song, lyrics, charts, or biography.
-- Write 2-3 flowing sentences, no bullets or headers. Pick the 2-3 strongest reasons, don't list everything.
-- You may name at most one similar song, only if it strengthens the explanation.
-- Write in second person, addressing the user directly. Never use first person (e.g. I think). The explanation describes the match, not your reasoning process.
-</constraints>
-
-<mood_bridging>
-Compare the recommended song's mood to the user history song's mood:
-1. SAME DIRECTION (both positive/high-energy, just different labels, e.g. "Upbeat" vs. "Empowered") → connect additively ("X features... and Y shares that same..."). Never use "even though" or "despite" here.
-2. OPPOSING (different energy/valence) → find a shared musical element (tempo, rhythm, instrumentation, dynamics) and use it as a bridge: acknowledge the mood difference, then pivot to what still connects them.
-3. OPPOSING with no shared element → state the mood difference honestly, don't force a connection.
-</mood_bridging>
-"""
-
-        example = """<example>
-<song_data>
-<recommended_song> Rolling in the Deep by Adele, Pop genre, Empowered mood, high energy, mid tempo [Mood Description] Empowered: Bold, driving rhythms with soaring melodies, strong bass, and anthemic builds that make you feel unstoppable. [Genre Description] Pop: Bright, polished production with catchy melodies, simple structures, and hooks that stick in your head instantly.</recommended_song>
-<most_similar_history_song> Uptown Funk by Mark Ronson feat. Bruno Mars, Pop genre, Upbeat mood, high energy, mid tempo. [Mood Description] Upbeat: Fast tempos, bright major-key melodies, punchy beats, and an overall high-energy, feel-good bounce.. [Genre Description] Pop: Bright, polished production with catchy melodies, simple structures, and hooks that stick in your head instantly.</most_similar_history_song>
-<deterministic_match_data>
-Matches user favorites: genre, Low acousticness
-Matches user history: energy, tempo, danceability</deterministic_match_data>
-</song_data>
-</example>
-        """ 
+        role = ROLE
+        rules = RULES
+        example = EXAMPLE
 
         song_info = "".join(
             [
@@ -623,38 +627,6 @@ Matches user history: energy, tempo, danceability</deterministic_match_data>
         # arrange
         parts = [role, rules, example, "<song_data>", song_info, sim_song_info, match_data, "</song_data>"]
         arranged = "\n".join(parts)
-
-        """
-output from 7-26-26
-**** contents to be sent to AI: *****
-You are an assistant explaining why a song was recommended to user Poppy.
-
-[User Question]: Why was Rolling in the Deep recommended to me?
-
-[Info about this song] Rolling in the Deep by Adele, genre Pop, mood Empowered, energy 0.8, tempo 105 
-
-[Deterministic Match Data]
-Matches your favorite genre: Pop
-Energy level matches your history
-Tempo matches your history
-Danceability matches your history
-Low acousticness matches your preference
-
-[Similar Songs in Your History]
-6.790161245775721% similar: Uptown Funk by Mark Ronson feat. Bruno Mars, genre Pop, mood Upbeat, energy 0.9, tempo 115 
-6.605250455932902% similar: Shape of You by Ed Sheeran, genre Pop, mood Playful, energy 0.7, tempo 96 
-6.493159319159903% similar: Girls Like You by Maroon 5 feat. Cardi B, genre Pop, mood Romantic, energy 0.6, tempo 124 
-
-[Genre Context]
-Pop: Bright, polished production with catchy melodies, simple structures, and hooks that stick in your head instantly.
-
-[Mood Context]
-Playful: Light, bouncy rhythms with bright instrumentation, quirky melodic twists, and an energetic, carefree bounce.
-Romantic: Warm, smooth melodies with tender vocals, soft dynamics, and lush harmonies that feel intimate and close.
-Upbeat: Fast tempos, bright major-key melodies, punchy beats, and an overall high-energy, feel-good bounce.
-Empowered: Bold, driving rhythms with soaring melodies, strong bass, and anthemic builds that make you feel unstoppable.
-TESTING
-        """
 
         return arranged
 

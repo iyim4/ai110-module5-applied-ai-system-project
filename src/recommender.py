@@ -6,7 +6,6 @@ import csv
 import os
 import pickle
 from dotenv import load_dotenv
-from anthropic import Anthropic
 from google import genai
 
 import numpy as np
@@ -253,9 +252,7 @@ class SongLibrary:
                 self.avg_vector = cached_data["avg_vector"]
                 self.feature_index = cached_data["feature_index"]
                 if self.debug:
-                    print(
-                        f"Loaded songs from cache: {cache_path}"
-                    )
+                    print(f"Loaded songs from cache: {cache_path}")
                 return
             except (pickle.PickleError, KeyError, IOError):
                 if self.debug:
@@ -385,7 +382,9 @@ class SongLibrary:
         if self.debug:
             print(f"Successfully loaded {len(self.songs)} songs from {songs_csv_path}")
 
-    def _load_descriptions(self, descriptions_csv_path: str, use_cache: bool = True) -> None:
+    def _load_descriptions(
+        self, descriptions_csv_path: str, use_cache: bool = True
+    ) -> None:
         """
         Loads descriptions from CSV file. Uses cache if available and valid.
         Internal method: parses CSV → populates the corresponding descriptions dictionary
@@ -808,6 +807,93 @@ class Recommender:
 
         return np.average(vectors, axis=0, weights=weights)
 
+    def explain_recommendation_2(self, user_profile: UserProfile, song: Song) -> str:
+        """
+        Generates a human-readable explanation for why a song was recommended.
+        2nd version for AI prompting
+
+        Checks genre, mood, and numeric features (energy, tempo, valence, danceability,
+        acousticness) against user preferences and listening history. Returns a list
+        of explanations reflecting the actual scoring function used in similarity.
+
+        Args:
+            user_profile: UserProfile with favorite preferences and listening history
+            song: Song object to explain
+
+        Returns:
+            Multi-line string with one explanation per line
+        """
+
+        SIM_THRESH = 0.25
+        avg_vec = self._avg_history_vec(user_profile)
+        # determining correct output "based on your history"
+        has_history = bool(len(user_profile.history) > 0)
+
+        if len(avg_vec) != len(song.vector):
+            return "Error: dimension mismatch. Could not provide explanation"
+
+        # expl = []
+        fav_match = []
+        history_match = []
+
+        if song.genre == user_profile.favorite_genre:
+            fav_match.append("genre")
+        elif has_history:
+            genre_idx = self.library.feature_index[song.genre]
+            if avg_vec[genre_idx] > 0.5:
+                history_match.append(f"genre")
+
+        if song.mood == user_profile.favorite_mood:
+            fav_match.append(f"mood")
+        elif has_history:
+            mood_idx = self.library.feature_index[song.mood]
+            if avg_vec[mood_idx] > 0.5:
+                history_match.append(f"mood")
+
+        if has_history:
+            energy_idx = self.library.feature_index["energy"]
+            if abs(song.vector[energy_idx] - avg_vec[energy_idx]) < SIM_THRESH:
+                history_match.append("energy")
+
+            tempo_idx = self.library.feature_index["tempo_bpm"]
+            if abs(song.vector[tempo_idx] - avg_vec[tempo_idx]) < SIM_THRESH:
+                history_match.append("tempo")
+
+            valence_idx = self.library.feature_index["valence"]
+            if abs(song.vector[valence_idx] - avg_vec[valence_idx]) < SIM_THRESH:
+                history_match.append("valence")
+
+            danceability_idx = self.library.feature_index["danceability"]
+            if (
+                abs(song.vector[danceability_idx] - avg_vec[danceability_idx])
+                < SIM_THRESH
+            ):
+                history_match.append("danceability")
+
+        acousticness_idx = self.library.feature_index["acousticness"]
+        if user_profile.likes_acoustic and song.vector[acousticness_idx] > 0.7:
+            fav_match.append("High acousticness")
+        elif not user_profile.likes_acoustic and song.vector[acousticness_idx] < 0.3:
+            fav_match.append("Low acousticness")
+        elif has_history and (
+            abs(song.vector[acousticness_idx] - avg_vec[acousticness_idx]) < SIM_THRESH
+        ):
+            history_match.append("Acousticness")
+
+        if not fav_match and not history_match:
+            return "Recommended based on song's popularity in the song library. Listen to more songs to get better recommendations!"
+            # closest cosim distance to the most average song vector
+
+        fav = ""
+        if fav_match:
+            fav = "Matches user favorites: " + ", ".join(fav_match)
+        hist = ""
+        if history_match:
+            hist = "Matches user history: " + ", ".join(history_match)
+
+        return "\n".join([fav, hist])
+
+
     def explain_recommendation(self, user_profile: UserProfile, song: Song) -> str:
         """
         Generates a human-readable explanation for why a song was recommended.
@@ -965,73 +1051,147 @@ class Recommender:
         desc: str,
         similar_songs: List[tuple[Song, float]],
         genre_descriptions: list[Description],
-        mood_descriptions: list[Description],
+        mood_descriptions: dict[str, Description],
     ) -> str:
-        """arragnes parts"""
+        """arragnes parts
+
+        changes: most similar song rather than songs
+        """
 
         def one_line_attribute(song: Song) -> str:
-            return f"{song.title} by {song.artist}, genre {song.genre}, mood {song.mood}, energy {song.energy:.1f}, tempo {song.tempo_bpm} "
+            # 2. Translate numeric features into natural-language descriptors
+            def desc_percent(p: float) -> str:
+                # 1 - 0.7 - 0.3 - 0 (30-40-30 split)
+                return "high" if p >= 0.7 else "moderate" if p >= 0.3 else "low"
+
+            def describe_tempo(t: float) -> str:
+                return "fast" if t >= 120 else "mid" if t >= 90 else "slow"
+
+            return f"{song.title} by {song.artist}, {song.genre} genre, {song.mood} mood, {desc_percent(song.energy)} energy, {describe_tempo(song.tempo_bpm)} tempo"
+
+        print("desc", mood_descriptions, genre_descriptions)
 
         def one_line_desc(desc: Description) -> str:
             return f"{desc.name}: {desc.description}"
 
-        header = f"You are an assistant explaining why a song was recommended to user {user_profile.name}."
+        # def bucket_similarity(pct: float) -> str:
+        #     if pct >= 8.0:
+        #         return "very similar"
+        #     elif pct >= 5.0:
+        #         return "similar"
+        #     else:
+        #         return "somewhat similar"
 
-        question = f"[User Question]: Why was this song recommended to me?"
+        header = "You are a music recommendation assistant. Your job is to explain, in a warm, conversational tone, why a specific song was recommended the user."
 
-        song_info = "[Info about this song] " + one_line_attribute(song)
+        rules = """
+Rules:
+- Use ONLY the data provided below. Do not introduce outside facts about the artist, song, lyrics, chart history, or biography, even if you know them.
+- Synthesize the match reasons and similar songs into 1-2 flowing sentences, not a checklist. Pick the 2-3 strongest reasons rather than listing all of them.
+- If similar songs are provided, you may name at most one, only if it meaningfully strengthens the explanation.
+- Output length: 2-3 sentences, no bullet points, no headers.
+
+First, check whether the two moods are actually in tension:
+- SAME DIRECTION (e.g. both positive/high-energy, just different labels like "Upbeat" and "Empowered"): connect them additively — "X features... and Y shares that same..." Do NOT say "even though" or "despite."
+- OPPOSING (e.g. one low-energy/melancholic, one high-energy): use a concessive bridge — acknowledge the difference, then point to the shared musical element that still connects them.
+
+Even when two songs have different moods, their mood descriptions often share underlying musical elements (e.g. tempo, rhythm style, instrumentation, dynamics). Before writing your explanation:
+1. Identify any elements that appear in both mood descriptions
+2. If you find a shared element, use it as a bridge in your explanation: acknowledge the mood is different, but point out the specific musical quality that still connects them.
+3. If no elements are shared, do not force a connection — simply note the mood difference honestly.
+        """
+
+    
+
+        example = """
+Input data: Rolling in the Deep, Pop/Empowered, high-energy, mid-tempo; matches genre + energy + tempo to Uptown Funk
+
+Ideal output:
+Rolling in the Deep is a strong match because it's got the same high-energy, anthemic pop feel you tend to gravitate toward — the bold rhythm and driving energy are right in line with your favorites. It's also got a similar vibe to Uptown Funk, which you've enjoyed before.
+        """  # bad example because input data is short for human readabale but bad for ai to pattern-match against
+
+        # - Do not state raw numeric values (e.g. "energy 0.8", "tempo 105",
+        #   "6.79% similar") to the user. Translate them into natural language
+        #   (e.g. "high energy", "similar vibe to songs you've loved").
+
+        # question = "[User Question]: Why was this song recommended to me?"
+
+        song_info = "".join(
+            [
+                "[Recommended Song] ",
+                one_line_attribute(song),
+                " [Mood Description] ",
+                one_line_desc(mood_descriptions[song.mood]),
+                " [Genre Description] ",
+                one_line_desc(genre_descriptions[song.genre]),
+            ]
+        )
+
+        sim_song, _ = similar_songs[0]
+        sim_song_info = "".join(
+            [
+                "[Most Similar Song From User History] ",
+                one_line_attribute(sim_song),
+                ". [Mood Description] ",
+                one_line_desc(mood_descriptions[sim_song.mood]),
+                ". [Genre Description] ",
+                one_line_desc(genre_descriptions[song.genre]),
+            ]
+        )
 
         match_data = "[Deterministic Match Data]\n" + desc
 
-        similar_lst: list[str] = ["[Similar Songs in Your History]"]
-        for song, sim_score in similar_songs:
-            similar_lst.append(f"{sim_score}% similar: " + one_line_attribute(song))
-        similar = "\n".join(similar_lst)
+        # similar_lst: list[str] = ["[Similar Songs in Your History]"]
+        # for song, sim_score in similar_songs:
+        #     similar_lst.append(
+        #         one_line_attribute(song)
+        #     )  # TODO fix sim scores f"{sim_score}% similar: " +
+        # similar = "\n".join(similar_lst)
 
-        genre_lst = ["[Genre Context]"]
-        for g in genre_descriptions:
-            genre_lst.append(one_line_desc(g))
-        genre = "\n".join(genre_lst)
+        # genre_lst = ["[Genre Context]"]
+        # for g in genre_descriptions:
+        #     genre_lst.append(one_line_desc(g))
+        # genre = "\n".join(genre_lst)
 
-        mood_lst = ["[Mood Context]"]
-        for m in mood_descriptions:
-            mood_lst.append(one_line_desc(m))
-        mood = "\n".join(mood_lst)
+        # mood_lst = ["[Mood Context]"]
+        # for m in mood_descriptions:
+        #     mood_lst.append(one_line_desc(m))
+        # mood = "\n".join(mood_lst)
 
         # arrange
-        parts = [header, question, song_info, match_data, similar, genre, mood]
-        arranged = "\n\n".join(parts)
+        parts = [header, rules, song_info, sim_song_info, match_data]
+        arranged = "\n".join(parts)
 
         """
-        output from 7-26-26
-        **** contents to be sent to AI: *****
-        You are an assistant explaining why a song was recommended to user Poppy.
+output from 7-26-26
+**** contents to be sent to AI: *****
+You are an assistant explaining why a song was recommended to user Poppy.
 
-        [User Question]: Why was Rolling in the Deep recommended to me?
+[User Question]: Why was Rolling in the Deep recommended to me?
 
-        [Info about this song] Rolling in the Deep by Adele, genre Pop, mood Empowered, energy 0.8, tempo 105 
+[Info about this song] Rolling in the Deep by Adele, genre Pop, mood Empowered, energy 0.8, tempo 105 
 
-        [Deterministic Match Data]
-        Matches your favorite genre: Pop
-        Energy level matches your history
-        Tempo matches your history
-        Danceability matches your history
-        Low acousticness matches your preference
+[Deterministic Match Data]
+Matches your favorite genre: Pop
+Energy level matches your history
+Tempo matches your history
+Danceability matches your history
+Low acousticness matches your preference
 
-        [Similar Songs in Your History]
-        6.790161245775721% similar: Uptown Funk by Mark Ronson feat. Bruno Mars, genre Pop, mood Upbeat, energy 0.9, tempo 115 
-        6.605250455932902% similar: Shape of You by Ed Sheeran, genre Pop, mood Playful, energy 0.7, tempo 96 
-        6.493159319159903% similar: Girls Like You by Maroon 5 feat. Cardi B, genre Pop, mood Romantic, energy 0.6, tempo 124 
+[Similar Songs in Your History]
+6.790161245775721% similar: Uptown Funk by Mark Ronson feat. Bruno Mars, genre Pop, mood Upbeat, energy 0.9, tempo 115 
+6.605250455932902% similar: Shape of You by Ed Sheeran, genre Pop, mood Playful, energy 0.7, tempo 96 
+6.493159319159903% similar: Girls Like You by Maroon 5 feat. Cardi B, genre Pop, mood Romantic, energy 0.6, tempo 124 
 
-        [Genre Context]
-        Pop: Bright, polished production with catchy melodies, simple structures, and hooks that stick in your head instantly.
+[Genre Context]
+Pop: Bright, polished production with catchy melodies, simple structures, and hooks that stick in your head instantly.
 
-        [Mood Context]
-        Playful: Light, bouncy rhythms with bright instrumentation, quirky melodic twists, and an energetic, carefree bounce.
-        Romantic: Warm, smooth melodies with tender vocals, soft dynamics, and lush harmonies that feel intimate and close.
-        Upbeat: Fast tempos, bright major-key melodies, punchy beats, and an overall high-energy, feel-good bounce.
-        Empowered: Bold, driving rhythms with soaring melodies, strong bass, and anthemic builds that make you feel unstoppable.
-        TESTING
+[Mood Context]
+Playful: Light, bouncy rhythms with bright instrumentation, quirky melodic twists, and an energetic, carefree bounce.
+Romantic: Warm, smooth melodies with tender vocals, soft dynamics, and lush harmonies that feel intimate and close.
+Upbeat: Fast tempos, bright major-key melodies, punchy beats, and an overall high-energy, feel-good bounce.
+Empowered: Bold, driving rhythms with soaring melodies, strong bass, and anthemic builds that make you feel unstoppable.
+TESTING
         """
 
         return arranged
@@ -1053,42 +1213,65 @@ class Recommender:
 
         return string explanation, print metadata if debug is true
         """
-        # convert user song ids to actual song objects
-        user_history = [self.library.songs[song] for song in user_profile.history]
-        # get simlar songs
-        similar_songs = self.top_k_similar_list(song, user_history)
+        explanation = ""
+        ai_success = False
+        cold_start = bool(len(user_profile.history) < 3)
 
-        # get genre descriptions
-        genres: set[str] = set({song.genre})
-        genres.update([s.genre for s, _ in similar_songs])
-        genre_descriptions = []
-        for g in genres:
-            genre_descriptions.append(self.library.get_description_for_genre(g))
+        if not cold_start:
+            # convert user song ids to actual song objects
+            user_history = [self.library.songs[song] for song in user_profile.history]
+            # get simlar songs
+            similar_songs = self.top_k_similar_list(song, user_history)
 
-        # get mood descriptions
-        moods: set[str] = set({song.mood})
-        moods.update([m.mood for m, _ in similar_songs])
-        mood_descriptions = []
-        for m in moods:
-            mood_descriptions.append(self.library.get_description_for_mood(m))
+            # get genre descriptions
+            genres: set[str] = set({song.genre})
+            genres.update([s.genre for s, _ in similar_songs])
+            genre_descriptions = {}
+            for g in genres:
+                genre_descriptions[g] = self.library.get_description_for_genre(g)
 
-        # get dterministic description
-        desc = self.explain_recommendation(user_profile, song)
+            # get mood descriptions
+            moods: set[str] = set({song.mood})
+            moods.update([m.mood for m, _ in similar_songs])
+            mood_descriptions: dict[str, Description] = {}
+            for m in moods:
+                mood_descriptions[m] = self.library.get_description_for_mood(m)
 
-        contents = self._arrange_prompt(
-            user_profile,
-            song,
-            desc,
-            similar_songs,
-            genre_descriptions,
-            mood_descriptions,
-        )
+            # get dterministic description
+            desc = self.explain_recommendation_2(user_profile, song)
 
-        print("**** contents to be sent to AI: *****")
-        print(contents)
+            contents = self._arrange_prompt(
+                user_profile,
+                song,
+                desc,
+                similar_songs,
+                genre_descriptions,
+                mood_descriptions,
+            )
 
-        # success, response, metadata = self._call_gemini(contents, metadata=True)
-        # return response if success else ""
+            print("**** contents to be sent to AI: *****")
+            print(contents)
+
+            # call AI
+
+            # ai_success, response, metadata = self._call_gemini(contents, metadata=True)
+            #  response if success else ""
+
+            explanation = response = contents
+
+        # fallback case
+        if not ai_success:
+            explanation = (
+                f"{song.title} is a popular song. Error generating AI explanation"
+            )
+        elif cold_start:
+            # cold start
+            # just convert the deterministic exlanation to a natrual sentence
+            # user pref, etc
+            explanation = f"{song.title} is a popular song. Please listen to more songs first to get personalized explanations."
+
+        assert explanation is not None  # TODO remove this assert
+
         return "TESTING"
 
 
@@ -1103,7 +1286,11 @@ class System:
     """
 
     def __init__(
-        self, songs_csv_filename: str, descriptions_csv_filename: str = "", debug=False
+        self,
+        songs_csv_filename: str,
+        descriptions_csv_filename: str = "",
+        debug=False,
+        use_cache: bool = True,
     ):
         """Initialize system with empty library, users dict, and recommender."""
         self.debug = debug
@@ -1116,6 +1303,7 @@ class System:
                 songs_csv_filename=songs_csv_filename,
                 descriptions_csv_filename=descriptions_csv_filename,
                 debug=debug,
+                use_cache=use_cache,
             )
             if debug:
                 print(

@@ -563,7 +563,14 @@ class Recommender:
             if self.debug:
                 print("_call_gemini ERROR!", e)
             return (False, str(e), "")
-    
+
+    @staticmethod
+    def _desc_percent(p: float) -> str:
+        # 1 - 0.7 - 0.3 - 0 (30-40-30 split)
+        return "high" if p >= 0.7 else "moderate" if p >= 0.3 else "low"
+    @staticmethod
+    def _describe_tempo(t: float) -> str:
+        return "fast" if t >= 120 else "mid" if t >= 90 else "slow"
 
     def _arrange_prompt(
         self,
@@ -580,14 +587,6 @@ class Recommender:
         """
 
         def one_line_attribute(song: Song) -> str:
-            # 2. Translate numeric features into natural-language descriptors
-            def desc_percent(p: float) -> str:
-                # 1 - 0.7 - 0.3 - 0 (30-40-30 split)
-                return "high" if p >= 0.7 else "moderate" if p >= 0.3 else "low"
-
-            def describe_tempo(t: float) -> str:
-                return "fast" if t >= 120 else "mid" if t >= 90 else "slow"
-
             return f"{song.title} by {song.artist}, {song.genre} genre, {song.mood} mood, {desc_percent(song.energy)} energy, {describe_tempo(song.tempo_bpm)} tempo"
         
         def one_line_desc(desc: Description) -> str:
@@ -691,18 +690,32 @@ class Recommender:
                 print()
 
         # fallback case
-        if not ai_success:
-            explanation = (
-                f"{song.title} is a popular song. Error generating AI explanation"
-            )
-        elif cold_start:
-            # cold start
-            # just convert the deterministic exlanation to a natrual sentence
-            # user pref, etc
-            explanation = f"{song.title} is a popular song. Please listen to more songs first to get personalized explanations."
+        if not explanation:
+            # first try to explain using favorite categoricals
+            user_favs = []
+            if song.genre == user_profile.favorite_genre:
+                user_favs.append("genre")
+            if song.mood == user_profile.favorite_mood:
+                user_favs.append("mood")
+            # then try to explain using accousticness and energy
+            if not user_favs:
+                if song.mood == user_profile.target_energy:
+                    u_energy = self._desc_percent(user_profile.target_energy)
+                    s_energy = self._desc_percent(song.energy)
+                    if u_energy == s_energy:
+                        user_favs.append(f"{u_energy} energy")
 
-        assert explanation is not None  # TODO remove this assert
-        assert explanation != ""  # TODO remove this assert
-        # print("explain recc ai output!", explanation)
+                if user_profile.likes_acoustic == (song.acousticness >= 0.5):
+                    user_favs.append("acousticness")
+
+            user_favs = "and ".join(user_favs)
+
+            if user_favs:
+                explanation = f"{song.title} is a popular song, and has your favorite {user_favs}."
+            else:
+                explanation = f"{song.title} is a popular song. Please listen to more songs first to get personalized explanations."
+        if not cold_start and not ai_success:
+            # tried ai but failed
+            explanation += " (Error generating AI explanation)"
         return explanation
 

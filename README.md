@@ -23,6 +23,9 @@ Musixplore 1.0 Features:
 - Uses cosine similarit to turn that data into recommendations
 - Recommends new and different songs for the exploratory listener!
 
+
+View all features on the [model card here.](./model_card.md)
+
 ---
 
 ## How The System Works

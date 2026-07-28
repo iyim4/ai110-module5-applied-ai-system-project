@@ -481,6 +481,7 @@ class SongLibrary:
                 )
                 unique_id += 1
                 missing.append(f"{m} (mood)")
+        self.unique_id = unique_id
 
         if self.debug:
             if missing:
@@ -511,7 +512,12 @@ class SongLibrary:
             print(
                 "get_description_for_genre ERROR! genre ", name, "not in descriptions!"
             )
-        return self.genre_descriptions.get(name, self.DEFAULT_DESCRIPTION)
+        if name not in self.genre_descriptions:
+            # create an on-the-spot placeholder
+            self.genre_descriptions[name] = Description(self.unique_id, name=name, type='genre', description=self.DEFAULT_DESCRIPTION)
+            self.unique_id += 1
+        
+        return self.genre_descriptions.get(name)
 
     def get_description_for_mood(self, name: str):
         if self.debug and (name not in self.mood_descriptions):
@@ -541,11 +547,13 @@ class Recommender:
         self,
         lib: SongLibrary,
         weights: dict = DEFAULT_WEIGHTS,
+        debug = False,
     ):
         """Initialize recommender with weights vector (populated from weights_dict)."""
         self.weights_dict = weights
         self.weights = self._build_weights_vector(lib)
         self.library = lib
+        self.debug = debug
 
     def _build_weights_vector(self, lib: SongLibrary) -> np.ndarray:
         """
@@ -985,6 +993,8 @@ class Recommender:
             - message (str): Response text on success, error message on failure
             - metadata_str (str): Formatted metadata string if metadata=True, empty string otherwise
         """
+        if self.debug:
+            print('attempting to call ai')
         try:
             model = os.getenv("GEMINI_MODEL")
             if not model:
@@ -1000,7 +1010,9 @@ class Recommender:
 
             response = client.models.generate_content(model=model, contents=contents)
 
-            if not response or response.text:
+            if not response or not response.text:
+                if self.debug:
+                    print('Error: response or text is none', response)
                 raise ValueError("Empty response")
 
             metadata_str = ""
@@ -1042,7 +1054,10 @@ class Recommender:
 
             return (True, str(response.text), metadata_str)
         except Exception as e:
+            if self.debug:
+                print("_call_gemini ERROR!", e)
             return (False, str(e), "")
+    
 
     def _arrange_prompt(
         self,
@@ -1197,7 +1212,7 @@ TESTING
             # get genre descriptions
             genres: set[str] = set({song.genre})
             genres.update([s.genre for s, _ in similar_songs])
-            genre_descriptions = {}
+            genre_descriptions: dict[str, Description] = {}
             for g in genres:
                 genre_descriptions[g] = self.library.get_description_for_genre(g)
 
@@ -1220,16 +1235,12 @@ TESTING
                 mood_descriptions,
             )
 
-            print("**** contents to be sent to AI: *****")
-            print(contents)
-
             # call AI
-
-            # ai_success, response, metadata = self._call_gemini(contents, metadata=True)
-            #  response if success else ""
-
-            explanation = response = contents
-            ai_success = True
+            ai_success, response_text, metadata = self._call_gemini(contents, metadata=True)
+            explanation = response_text
+            if self.debug:
+                print('success=', ai_success, 'contents prompt=', contents, 'metadata=', metadata)
+                print()
 
         # fallback case
         if not ai_success:
@@ -1245,7 +1256,7 @@ TESTING
         assert explanation is not None  # TODO remove this assert
         assert explanation != ""  # TODO remove this assert
         # print("explain recc ai output!", explanation)
-        return "TESTING"
+        return explanation
 
 
 
@@ -1286,7 +1297,7 @@ class System:
                 print(self.format_str_vector(self.library.avg_vector))
             self.users: Dict[int, UserProfile] = {}
             self.next_user_id = 0
-            self.recommender: Recommender = Recommender(self.library)
+            self.recommender: Recommender = Recommender(self.library, debug=self.debug)
             if debug:
                 print("  Recommender setup complete.")
         except FileNotFoundError as e:

@@ -587,7 +587,7 @@ class Recommender:
         """
 
         def one_line_attribute(song: Song) -> str:
-            return f"{song.title} by {song.artist}, {song.genre} genre, {song.mood} mood, {desc_percent(song.energy)} energy, {describe_tempo(song.tempo_bpm)} tempo"
+            return f"{song.title} by {song.artist}, {song.genre} genre, {song.mood} mood, {self._desc_percent(song.energy)} energy, {self._describe_tempo(song.tempo_bpm)} tempo"
         
         def one_line_desc(desc: Description) -> str:
             return f"{desc.name}: {desc.description}"

@@ -2,6 +2,8 @@
 
 ## Project Summary
 
+![Musixplore showing recommendations with AI explanations](assets/Musixplore_app.png)
+
 > Welcome to **Musixplore 2.0**, a music recommender system with RAG-powered Natural Language Explanations!
 >
 > New Features:
@@ -10,14 +12,16 @@
 > - expanded music library for more explorations
 > 
 
+
+View all features on the [model card here.](./model_card.md)
+
+#### Previous Features
+
 Musixplore 1.0 Features:
 
 - Represent songs and a user "taste profile" as data
 - Uses cosine similarit to turn that data into recommendations
 - Recommends new and different songs for the exploratory listener!
-
-
-View all features on the [model card here.](./model_card.md)
 
 ---
 
@@ -50,15 +54,20 @@ Real recommendation systems like Youtube or Spotify use a combination of media d
 
 2. Install dependencies
 
-```bash
-pip install -r requirements.txt
-```
+    ```bash
+    pip install -r requirements.txt
+    ```
+3. Run the App or Script
 
-3. Run the app:
-
-```bash
-python -m src.main
-```
+    Run the **app**:
+    ```bash
+    python -m streamlit run src/app.py
+    ```
+    Run the **script**:
+    ```bash
+    python src/main.py
+    ```
+    - or `python .\\src\\main.py`
 
 ### Running Tests
 

@@ -72,50 +72,22 @@ You can add more tests in `tests/test_rec.py`.
 
 ---
 
-## Sample Recommendation Output
+## Sample Recommendation Output using RAG-based AI Explanations
 
 User Profile: name="Poppy", favorite_genre="pop", favorite_mood="energetic", target_energy="high", likes_acoustic=False
 ```
+Song Recommender System initialization complete! Happy Listening!
+Added user: Poppy (ID: 0)
+Preferences: Pop, Upbeat mood
+History:  Rolling in the Deep, Somebody That I Used to Know, Truly Madly Deeply
 Top 3 recommendations:
 
-1. Gym Hero - Max Pulse
-  Matches your favorite genre: pop
-  Low acousticness matches your preference
-
-2. Sunrise City - Neon Echo
-  Matches your favorite genre: pop
-  Low acousticness matches your preference
-
-3. Midnight Coding - LoRoom
-  Recommended based on song's popularity in the song library. Listen to more songs to get better recommendations!
-
-Poppy just listened to Gym Hero
-Poppy just listened to Sunrise City
-Poppy just listened to Midnight Coding
-
-Top 3 recommendations:
-
-1. Midnight Coding - LoRoom
-  Genre matches your listening history: lofi
-  Mood matches your listening history: chill
-  Energy level matches your history
-  Tempo matches your history
-  Valence matches your history
-  Danceability matches your history
-
-2. Library Rain - Paper Lanterns
-  Genre matches your listening history: lofi
-  Mood matches your listening history: chill
-  Valence matches your history
-  Danceability matches your history
-
-3. Sunrise City - Neon Echo
-  Matches your favorite genre: pop
-  Energy level matches your history
-  Tempo matches your history
-  Valence matches your history
-  Danceability matches your history
-  Low acousticness matches your preference
+1. Uptown Funk
+  Explanation:  You're going to love "Uptown Funk" by Mark Ronson feat. Bruno Mars because it shares the same upbeat mood and pop genre as your favorite tracks like "Rolling in the Deep." It also matches your listening history with its high energy, mid tempo, and low acousticness, delivering that bright, polished production and catchy melodies you usually enjoy.
+2. Shape of You
+  Explanation:  Even though "Shape of You" has a light, bouncy, and playful mood compared to the bolder, empowered feel of "Rolling in the Deep", both tracks share a matching mid tempo and high energy that keeps you moving. You'll also love how this song fits your favorite pop genre, featuring the same bright, polished production and catchy hooks that instantly stick in your head.
+3. Girls Like You
+  Explanation:  You might notice a shift from the empowered, high-energy vibe of "Rolling in the Deep" to the warm, romantic mood of "Girls Like You," but they share a matching fast tempo and high danceability that keep your listening session flowing smoothly. Because you enjoy the bright, polished production of the pop genre with its low acousticness, this track fits right in with your favorite music style.
 ```
 ---
 

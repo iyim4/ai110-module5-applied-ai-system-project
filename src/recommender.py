@@ -1083,9 +1083,7 @@ class Recommender:
                 return "fast" if t >= 120 else "mid" if t >= 90 else "slow"
 
             return f"{song.title} by {song.artist}, {song.genre} genre, {song.mood} mood, {desc_percent(song.energy)} energy, {describe_tempo(song.tempo_bpm)} tempo"
-
-        print("desc", mood_descriptions, genre_descriptions)
-
+        
         def one_line_desc(desc: Description) -> str:
             return f"{desc.name}: {desc.description}"
 

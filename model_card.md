@@ -31,7 +31,7 @@ This music recommender system suggests songs to users based on their history. It
     - attributes: id, type, category, description
 
 
-`songs2.csv` Data Set Averages:
+`songs2.csv` Data Set Averages across 27 songs:
 ```
 Country (genre): 3%
 Dance (genre): 7%
@@ -49,7 +49,7 @@ Playful (mood): 14%
 Romantic (mood): 22%
 Upbeat (mood): 22%
 year: 0.5198
-tempo_bpm: 0.3860
+tempo_bpm: 0.3860 (normalized)
 energy: 0.5978
 valence: 0.5096
 danceability: 0.6274

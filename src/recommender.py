@@ -1413,7 +1413,7 @@ class System:
                 lines.append(f"  {feature_name} ({category}): {int(value * 100)}%")
             elif feature_name == "tempo_bpm":
                 # TODO can un-normalized since we know the min and max, and used min-max scaling
-                lines.append(f"  {feature_name}: {value} (normalized)")
+                lines.append(f"  {feature_name}: {value:.4f} (normalized)")
             else:
                 lines.append(f"  {feature_name}: {value:.4f}")
 

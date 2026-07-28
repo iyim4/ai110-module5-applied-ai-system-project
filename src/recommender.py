@@ -4,6 +4,7 @@ from pathlib import Path
 from collections import deque
 import csv
 import os
+import pickle
 from dotenv import load_dotenv
 from anthropic import Anthropic
 from google import genai
@@ -174,6 +175,7 @@ class SongLibrary:
         songs_csv_filename: str,
         descriptions_csv_filename: str = "",
         debug: bool = False,
+        use_cache: bool = True,
     ):
         """Initialize song library by filename (searches in ../data/)."""
 
@@ -199,7 +201,7 @@ class SongLibrary:
             raise FileNotFoundError(
                 f"CSV file '{songs_csv_filename}' not found at {songs_csv_path}"
             )
-        self._load_songs(str(songs_csv_path))
+        self._load_songs(str(songs_csv_path), use_cache=use_cache)
 
         if descriptions_csv_filename == "":
             if self.debug:
@@ -210,17 +212,55 @@ class SongLibrary:
                 raise FileNotFoundError(
                     f"CSV file '{descriptions_csv_filename}' not found at {descriptions_csv_path}"
                 )
-            self._load_descriptions(str(descriptions_csv_path))
+            self._load_descriptions(str(descriptions_csv_path), use_cache=use_cache)
 
-    def _load_songs(self, songs_csv_path: str) -> None:
+    def _get_cache_path(self, original_filename: str) -> Path:
+        """Get the cache path for a given input file."""
+        current_dir = Path(__file__).parent
+        project_root = current_dir.parent
+        cache_dir = project_root / "_cache"
+        cache_dir.mkdir(exist_ok=True)
+        return cache_dir / f"{Path(original_filename).name}.pkl"
+
+    def _is_cache_valid(self, original_path: Path, cache_path: Path) -> bool:
+        """Check if cache exists and is newer than the original file."""
+        if not cache_path.exists():
+            return False
+        return cache_path.stat().st_mtime > original_path.stat().st_mtime
+
+    def _load_songs(self, songs_csv_path: str, use_cache: bool = True) -> None:
         """
         Loads songs from CSV file and builds Song objects with normalized vectors.
-        Internal method: parses CSV → DataFrame → normalizes features + one-hot encodes →
-        computes vectors → creates Song objects.
+        Uses cache if available and valid. Internal method: parses CSV → DataFrame →
+        normalizes features + one-hot encodes → computes vectors → creates Song objects.
 
         Args:
             songs_csv_path: Path to the CSV file containing song data
+            use_cache: Whether to use cached data if available (default True)
         """
+        original_path = Path(songs_csv_path)
+        cache_path = self._get_cache_path(songs_csv_path)
+
+        # Try loading from cache
+        if use_cache and self._is_cache_valid(original_path, cache_path):
+            try:
+                with open(cache_path, "rb") as f:
+                    cached_data = pickle.load(f)
+                self.songs = cached_data["songs"]
+                self.song_df = cached_data["song_df"]
+                self.genres = cached_data["genres"]
+                self.moods = cached_data["moods"]
+                self.avg_vector = cached_data["avg_vector"]
+                self.feature_index = cached_data["feature_index"]
+                if self.debug:
+                    print(
+                        f"Loaded songs from cache: {cache_path}"
+                    )
+                return
+            except (pickle.PickleError, KeyError, IOError):
+                if self.debug:
+                    print(f"Cache load failed, reprocessing from CSV")
+
         # Read CSV into DataFrame
         df = pd.read_csv(songs_csv_path)
 
@@ -323,17 +363,53 @@ class SongLibrary:
         idx += 1
         self.feature_index["acousticness"] = idx
 
+        # Save to cache
+        if use_cache:
+            try:
+                cache_data = {
+                    "songs": self.songs,
+                    "song_df": self.song_df,
+                    "genres": self.genres,
+                    "moods": self.moods,
+                    "avg_vector": self.avg_vector,
+                    "feature_index": self.feature_index,
+                }
+                with open(cache_path, "wb") as f:
+                    pickle.dump(cache_data, f)
+                if self.debug:
+                    print(f"Cached processed songs to: {cache_path}")
+            except (pickle.PickleError, IOError):
+                if self.debug:
+                    print(f"Warning: Failed to save cache to {cache_path}")
+
         if self.debug:
             print(f"Successfully loaded {len(self.songs)} songs from {songs_csv_path}")
 
-    def _load_descriptions(self, descriptions_csv_path: str) -> None:
+    def _load_descriptions(self, descriptions_csv_path: str, use_cache: bool = True) -> None:
         """
-        Loads descriptions from CSV file.
+        Loads descriptions from CSV file. Uses cache if available and valid.
         Internal method: parses CSV → populates the corresponding descriptions dictionary
 
         Args:
             descriptions_csv_path: Path to the CSV file containing description data
+            use_cache: Whether to use cached data if available (default True)
         """
+        original_path = Path(descriptions_csv_path)
+        cache_path = self._get_cache_path(descriptions_csv_path)
+
+        # Try loading from cache
+        if use_cache and self._is_cache_valid(original_path, cache_path):
+            try:
+                with open(cache_path, "rb") as f:
+                    cached_data = pickle.load(f)
+                self.genre_descriptions = cached_data["genre_descriptions"]
+                self.mood_descriptions = cached_data["mood_descriptions"]
+                if self.debug:
+                    print(f"Loaded descriptions from cache: {cache_path}")
+                return
+            except (pickle.PickleError, KeyError, IOError):
+                if self.debug:
+                    print(f"Cache load failed, reprocessing from CSV")
 
         with open(descriptions_csv_path, "r", encoding="utf-8") as f:
             reader = csv.reader(f)
@@ -415,6 +491,21 @@ class SongLibrary:
                 )
             else:
                 print("  No missing description data found")
+
+        # Save to cache
+        if use_cache:
+            try:
+                cache_data = {
+                    "genre_descriptions": self.genre_descriptions,
+                    "mood_descriptions": self.mood_descriptions,
+                }
+                with open(cache_path, "wb") as f:
+                    pickle.dump(cache_data, f)
+                if self.debug:
+                    print(f"Cached processed descriptions to: {cache_path}")
+            except (pickle.PickleError, IOError):
+                if self.debug:
+                    print(f"Warning: Failed to save cache to {cache_path}")
 
     def get_description_for_genre(self, name: str):
         if self.debug and (name not in self.genre_descriptions):

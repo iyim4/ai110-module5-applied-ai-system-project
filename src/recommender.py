@@ -1074,92 +1074,63 @@ class Recommender:
         def one_line_desc(desc: Description) -> str:
             return f"{desc.name}: {desc.description}"
 
-        # def bucket_similarity(pct: float) -> str:
-        #     if pct >= 8.0:
-        #         return "very similar"
-        #     elif pct >= 5.0:
-        #         return "similar"
-        #     else:
-        #         return "somewhat similar"
+        role = "<role>You are a music recommendation assistant. Your job is to explain, in a warm, conversational tone, why a specific song was recommended the user.</role>"
 
-        header = "You are a music recommendation assistant. Your job is to explain, in a warm, conversational tone, why a specific song was recommended the user."
+        rules = """<constraints>
+- Use only the data provided below — no outside facts about the artist, song, lyrics, charts, or biography.
+- Write 2-3 flowing sentences, no bullets or headers. Pick the 2-3 strongest reasons, don't list everything.
+- You may name at most one similar song, only if it strengthens the explanation.
+- Write in second person, addressing the user directly. Never use first person (e.g. I think). The explanation describes the match, not your reasoning process.
+</constraints>
 
-        rules = """
-Rules:
-- Use ONLY the data provided below. Do not introduce outside facts about the artist, song, lyrics, chart history, or biography, even if you know them.
-- Synthesize the match reasons and similar songs into 1-2 flowing sentences, not a checklist. Pick the 2-3 strongest reasons rather than listing all of them.
-- If similar songs are provided, you may name at most one, only if it meaningfully strengthens the explanation.
-- Output length: 2-3 sentences, no bullet points, no headers.
+<mood_bridging>
+Compare the recommended song's mood to the user history song's mood:
+1. SAME DIRECTION (both positive/high-energy, just different labels, e.g. "Upbeat" vs. "Empowered") → connect additively ("X features... and Y shares that same..."). Never use "even though" or "despite" here.
+2. OPPOSING (different energy/valence) → find a shared musical element (tempo, rhythm, instrumentation, dynamics) and use it as a bridge: acknowledge the mood difference, then pivot to what still connects them.
+3. OPPOSING with no shared element → state the mood difference honestly, don't force a connection.
+</mood_bridging>
+"""
 
-First, check whether the two moods are actually in tension:
-- SAME DIRECTION (e.g. both positive/high-energy, just different labels like "Upbeat" and "Empowered"): connect them additively — "X features... and Y shares that same..." Do NOT say "even though" or "despite."
-- OPPOSING (e.g. one low-energy/melancholic, one high-energy): use a concessive bridge — acknowledge the difference, then point to the shared musical element that still connects them.
-
-Even when two songs have different moods, their mood descriptions often share underlying musical elements (e.g. tempo, rhythm style, instrumentation, dynamics). Before writing your explanation:
-1. Identify any elements that appear in both mood descriptions
-2. If you find a shared element, use it as a bridge in your explanation: acknowledge the mood is different, but point out the specific musical quality that still connects them.
-3. If no elements are shared, do not force a connection — simply note the mood difference honestly.
-        """
-
-    
-
-        example = """
-Input data: Rolling in the Deep, Pop/Empowered, high-energy, mid-tempo; matches genre + energy + tempo to Uptown Funk
-
-Ideal output:
-Rolling in the Deep is a strong match because it's got the same high-energy, anthemic pop feel you tend to gravitate toward — the bold rhythm and driving energy are right in line with your favorites. It's also got a similar vibe to Uptown Funk, which you've enjoyed before.
-        """  # bad example because input data is short for human readabale but bad for ai to pattern-match against
-
-        # - Do not state raw numeric values (e.g. "energy 0.8", "tempo 105",
-        #   "6.79% similar") to the user. Translate them into natural language
-        #   (e.g. "high energy", "similar vibe to songs you've loved").
-
-        # question = "[User Question]: Why was this song recommended to me?"
+        example = """<example>
+<song_data>
+<recommended_song> Rolling in the Deep by Adele, Pop genre, Empowered mood, high energy, mid tempo [Mood Description] Empowered: Bold, driving rhythms with soaring melodies, strong bass, and anthemic builds that make you feel unstoppable. [Genre Description] Pop: Bright, polished production with catchy melodies, simple structures, and hooks that stick in your head instantly.</recommended_song>
+<most_similar_history_song> Uptown Funk by Mark Ronson feat. Bruno Mars, Pop genre, Upbeat mood, high energy, mid tempo. [Mood Description] Upbeat: Fast tempos, bright major-key melodies, punchy beats, and an overall high-energy, feel-good bounce.. [Genre Description] Pop: Bright, polished production with catchy melodies, simple structures, and hooks that stick in your head instantly.</most_similar_history_song>
+<deterministic_match_data>
+Matches user favorites: genre, Low acousticness
+Matches user history: energy, tempo, danceability</deterministic_match_data>
+</song_data>
+</example>
+        """ 
 
         song_info = "".join(
             [
-                "[Recommended Song] ",
+                "<recommended_song> ",
                 one_line_attribute(song),
                 " [Mood Description] ",
                 one_line_desc(mood_descriptions[song.mood]),
                 " [Genre Description] ",
                 one_line_desc(genre_descriptions[song.genre]),
+                "</recommended_song>"
             ]
         )
 
         sim_song, _ = similar_songs[0]
         sim_song_info = "".join(
             [
-                "[Most Similar Song From User History] ",
+                "<most_similar_history_song> ",
                 one_line_attribute(sim_song),
                 ". [Mood Description] ",
                 one_line_desc(mood_descriptions[sim_song.mood]),
                 ". [Genre Description] ",
                 one_line_desc(genre_descriptions[song.genre]),
+                "</most_similar_history_song>"
             ]
         )
 
-        match_data = "[Deterministic Match Data]\n" + desc
-
-        # similar_lst: list[str] = ["[Similar Songs in Your History]"]
-        # for song, sim_score in similar_songs:
-        #     similar_lst.append(
-        #         one_line_attribute(song)
-        #     )  # TODO fix sim scores f"{sim_score}% similar: " +
-        # similar = "\n".join(similar_lst)
-
-        # genre_lst = ["[Genre Context]"]
-        # for g in genre_descriptions:
-        #     genre_lst.append(one_line_desc(g))
-        # genre = "\n".join(genre_lst)
-
-        # mood_lst = ["[Mood Context]"]
-        # for m in mood_descriptions:
-        #     mood_lst.append(one_line_desc(m))
-        # mood = "\n".join(mood_lst)
+        match_data = "<deterministic_match_data>\n" + desc + "</deterministic_match_data>"
 
         # arrange
-        parts = [header, rules, song_info, sim_song_info, match_data]
+        parts = [role, rules, example, "<song_data>", song_info, sim_song_info, match_data, "</song_data>"]
         arranged = "\n".join(parts)
 
         """
@@ -1216,7 +1187,7 @@ TESTING
         explanation = ""
         ai_success = False
         cold_start = bool(len(user_profile.history) < 3)
-
+        # print(cold_start, len(user_profile.history), list(user_profile.history))
         if not cold_start:
             # convert user song ids to actual song objects
             user_history = [self.library.songs[song] for song in user_profile.history]
@@ -1258,6 +1229,7 @@ TESTING
             #  response if success else ""
 
             explanation = response = contents
+            ai_success = True
 
         # fallback case
         if not ai_success:
@@ -1271,8 +1243,10 @@ TESTING
             explanation = f"{song.title} is a popular song. Please listen to more songs first to get personalized explanations."
 
         assert explanation is not None  # TODO remove this assert
-
+        assert explanation != ""  # TODO remove this assert
+        # print("explain recc ai output!", explanation)
         return "TESTING"
+
 
 
 class System:

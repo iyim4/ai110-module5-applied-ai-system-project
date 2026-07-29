@@ -67,8 +67,8 @@ When a user has heard at least 3 songs, the system uses **Google Gemini API** to
 - Users add songs they like
 - Recommender uses user history to suggest the most similar songs
 - Recommender uses text descriptions of song qualities to generate an explanation
- 
-[View the full architecture diagram here](./diagrams/architecture.mmd)
+
+[View the full architecture diagram at the bottom of this page](#uml-class-diagram)
 
 ## Getting Started
 
@@ -249,20 +249,29 @@ I tried tuning weights (AKA hyperparameter tuning). Find results in the [tests f
 ```mermaid
 classDiagram
     class Song {
-        -song_id: str
+        -song_id: int
         -id_num: int
         -title: str
         -artist: str
+        -year: int
         -genre: str
         -mood: str
         -energy: float
-        -tempo_bpm: float
+        -tempo_bpm: int
         -valence: float
         -danceability: float
         -acousticness: float
         -vector: ndarray
         +to_dict() dict
         +to_display_dict() dict
+    }
+
+    class Description {
+        -description_id: int
+        -name: str
+        -type: str
+        -description: str
+        +to_dict() dict
     }
 
     class UserProfile {
@@ -273,7 +282,8 @@ classDiagram
         -favorite_mood: str
         -target_energy: float
         -likes_acoustic: bool
-        +__init__(user_id, name, favorite_genre, favorite_mood, target_energy, likes_acoustic)
+        -debug: bool
+        +__init__(user_id, name, favorite_genre, favorite_mood, target_energy, likes_acoustic, debug)
         +add_to_history(song_name: str, song_id: int)
     }
 
@@ -281,25 +291,41 @@ classDiagram
         -songs: dict[int, Song]
         -genres: list[str]
         -moods: list[str]
+        -genre_descriptions: dict[str, Description]
+        -mood_descriptions: dict[str, Description]
         -song_df: DataFrame
         -avg_vector: ndarray
         -feature_index: dict[str, int]
-        +__init__(csv_filename: str)
-        -_load(csv_path: str)
+        -debug: bool
+        +__init__(songs_csv_filename: str, descriptions_csv_filename: str, debug: bool, use_cache: bool)
+        -_load_songs(songs_csv_path: str, use_cache: bool)
+        -_load_descriptions(descriptions_csv_path: str, use_cache: bool)
+        -_get_cache_path(original_filename: str) Path
+        -_is_cache_valid(original_path: Path, cache_path: Path) bool
+        +get_description_for_genre(name: str) Description
+        +get_description_for_mood(name: str) Description
     }
 
     class Recommender {
         -library: SongLibrary
         -weights: ndarray
         -weights_dict: dict
-        +__init__(lib: SongLibrary, weights: dict)
+        -debug: bool
+        +__init__(lib: SongLibrary, weights: dict, debug: bool)
         -_build_weights_vector(lib: SongLibrary) ndarray
         +similarity(song_a: Song, song_b: Song) float
         +top_k_similar(song_a: Song, k: int) list[Song]
+        +top_k_similar_list(song_a: Song, song_list: list[Song], k: int) list[tuple[Song, float]]
         +top_k_similar_vec(song_vec: ndarray, k: int, user_profile: UserProfile) list[Song]
         +recommend(user_profile: UserProfile, k: int) list[Song]
         -_avg_history_vec(user_profile: UserProfile) ndarray
         +explain_recommendation(user_profile: UserProfile, song: Song) str
+        +explain_recommendation_2(user_profile: UserProfile, song: Song) str
+        +explain_recommendation_ai(user_profile: UserProfile, song: Song) str
+        -_call_gemini(contents: str, metadata: bool) tuple[bool, str, str, str]
+        -_desc_percent(p: float) str
+        -_describe_tempo(t: float) str
+        -_arrange_prompt(...) str
     }
 
     class System {
@@ -307,8 +333,9 @@ classDiagram
         -users: dict[int, UserProfile]
         -recommender: Recommender
         -next_user_id: int
-        +__init__(csv_filename: str, debug: bool)
-        +add_user(name: str, favorite_genre: str, favorite_mood: str, target_energy, likes_acoustic: bool) UserProfile
+        -debug: bool
+        +__init__(songs_csv_filename: str, descriptions_csv_filename: str, debug: bool, use_cache: bool)
+        +add_user(name: str, favorite_genre: str, favorite_mood: str, target_energy: float|str, likes_acoustic: bool) UserProfile
         +get_recommendations(user_id: int, k: int) list[Song]
         +display_song(song_id: int) dict
         +format_str_vector(vector: ndarray) str
@@ -318,7 +345,8 @@ classDiagram
     System "1" *-- "1" SongLibrary : owns
     System "1" *-- "1" Recommender : owns
     SongLibrary "1" *-- "1..*" Song : creates & owns
-    Recommender "1" *-- "1" SongLibrary : owns reference to
+    SongLibrary "1" *-- "0..*" Description : owns
+    Recommender "1" -- "1" SongLibrary : references
 
     %% Aggregation (weak ownership, part can exist independently)
     System "1" o-- "1..*" UserProfile : manages

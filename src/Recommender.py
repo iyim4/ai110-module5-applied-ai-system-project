@@ -485,7 +485,7 @@ class Recommender:
 
         return "  " + "\n  ".join(expl)
 
-    def _call_gemini(self, contents: str, metadata=False) -> tuple[bool, str, str]:
+    def _call_gemini(self, contents: str, metadata=False) -> tuple[bool, str, str, str]:
         """
         Call Google Gemini API with the given contents.
 
@@ -496,7 +496,8 @@ class Recommender:
         Returns:
             Tuple of (success, message, metadata_str) where:
             - success (bool): True if API call succeeded, False otherwise
-            - message (str): Response text on success, error message on failure
+            - message_text (str): Response text on success
+            - err_msg (str): error message on failure
             - metadata_str (str): Formatted metadata string if metadata=True, empty string otherwise
         """
         if self.debug:
@@ -558,11 +559,11 @@ class Recommender:
 
                 metadata_str = "\n".join(metadata_lines)
 
-            return (True, str(response.text), metadata_str)
-        except Exception as e:
+            return (True, str(response.text), "", metadata_str)
+        except ValueError as e:
             if self.debug:
                 print("_call_gemini ERROR!", e)
-            return (False, str(e), "")
+            return (False, "", str(e), "")
 
     @staticmethod
     def _desc_percent(p: float) -> str:
@@ -683,7 +684,7 @@ class Recommender:
             )
 
             # call AI
-            ai_success, response_text, metadata = self._call_gemini(contents, metadata=True)
+            ai_success, response_text, err_msg, metadata = self._call_gemini(contents, metadata=True)
             explanation = response_text
             if self.debug:
                 print('success=', ai_success, 'contents prompt=', contents, 'metadata=', metadata)
@@ -716,6 +717,6 @@ class Recommender:
                 explanation = f"{song.title} is a popular song. Please listen to more songs first to get personalized explanations."
         if not cold_start and not ai_success:
             # tried ai but failed
-            explanation += " (Error generating AI explanation)"
+            explanation += f" (Error generating AI explanation: {err_msg})"
         return explanation
 

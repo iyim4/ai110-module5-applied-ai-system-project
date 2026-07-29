@@ -567,10 +567,28 @@ class Recommender:
 
     @staticmethod
     def _desc_percent(p: float) -> str:
+        """
+        Convert a percentage value to a descriptive label (high, moderate, low).
+
+        Args:
+            p: Float value between 0 and 1 representing a percentage
+
+        Returns:
+            String label: "high" if p >= 0.7, "moderate" if p >= 0.3, else "low"
+        """
         # 1 - 0.7 - 0.3 - 0 (30-40-30 split)
         return "high" if p >= 0.7 else "moderate" if p >= 0.3 else "low"
     @staticmethod
     def _describe_tempo(t: float) -> str:
+        """
+        Convert a tempo value (BPM) to a descriptive label (fast, mid, slow).
+
+        Args:
+            t: Tempo in beats per minute (BPM)
+
+        Returns:
+            String label: "fast" if t >= 120, "mid" if t >= 90, else "slow"
+        """
         return "fast" if t >= 120 else "mid" if t >= 90 else "slow"
 
     def _arrange_prompt(
@@ -582,9 +600,23 @@ class Recommender:
         genre_descriptions: list[Description],
         mood_descriptions: dict[str, Description],
     ) -> str:
-        """arragnes parts
+        """
+        Arrange prompt components for the AI explanation generator.
 
-        changes: most similar song rather than songs
+        Constructs a structured prompt with song attributes, descriptions, and matching
+        criteria to be sent to the Gemini API. Includes role definition, rules, examples,
+        and song metadata (recommended song, most similar history song, match criteria).
+
+        Args:
+            user_profile: UserProfile with user preferences
+            song: Song object being recommended
+            desc: Deterministic matching criteria description (from explain_recommendation_2)
+            similar_songs: List of (Song, similarity_score) tuples from user history
+            genre_descriptions: List of Description objects for song genres
+            mood_descriptions: Dictionary mapping mood names to Description objects
+
+        Returns:
+            Formatted prompt string ready for Gemini API call
         """
 
         def one_line_attribute(song: Song) -> str:
@@ -631,21 +663,20 @@ class Recommender:
         return arranged
 
     def explain_recommendation_ai(self, user_profile: UserProfile, song: Song) -> str:
-        # harness to get an ai explanation why a songs was recommended
         """
-        connect:
-        system - current song data/attributes
+        Generate an AI-powered explanation for a song recommendation.
 
-        song explanations via explain_recommendataion (the old version) bc it does have some comparisons
-        top 3 similar songs from user history and their full attributes
+        Uses Gemini API to create a conversational explanation combining deterministic
+        matching criteria with song attributes, user history, and genre/mood descriptions.
+        Falls back to a simple explanation if cold-start (fewer than 3 history items) or
+        if the AI call fails.
 
-        genre explanations via get_description_for_genre/mood for all songs mentionsed
+        Args:
+            user_profile: UserProfile with listening history and preferences
+            song: Song object being recommended
 
-        prompt header,
-
-        send to llm
-
-        return string explanation, print metadata if debug is true
+        Returns:
+            Human-readable explanation string from Gemini API, or fallback explanation
         """
         explanation = ""
         ai_success = False

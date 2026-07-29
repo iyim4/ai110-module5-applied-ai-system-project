@@ -37,6 +37,30 @@ Real recommendation systems like Youtube or Spotify use a combination of media d
 - The Recommender system uses a weighted cosine simliarity scoring algorithm to compute scores for each song, based on the user's "most average" song vector, which is calculated using the user's most recently listened-to songs.
 - The user can get customized RAG-augmented natural language explanations for why a song was recommended.
 
+### Recommendation Algorithm
+
+The system computes an average "taste profile" vector from a user's listening history with **recency weighting** — the most recently heard song gets weight 1, the second most recent gets 1/2, the third gets 1/3, etc. This gives recent listening behavior more influence on recommendations. The recommender then finds songs most similar to this average vector using weighted cosine similarity, where genre and energy features receive higher weights to prevent "filter bubble" effects.
+
+**Song Filtering:** Already-heard songs are excluded from recommendations by default. If there aren't enough new songs remaining, the system rotates in the best-scored previously-heard songs to maintain k results.
+
+### AI Explanations (RAG-Augmented)
+
+When a user has heard at least 3 songs, the system uses **Google Gemini API** to generate natural language explanations via Retrieval-Augmented Generation:
+
+1. **Mood Bridging Logic:** The explanation compares the recommended song's mood to the user's listening history:
+    - **Same Direction** (e.g., "Upbeat" vs "Empowered"): Connects additively with shared energy
+    - **Opposing** (e.g., "Romantic" vs "Empowered"): Finds a shared musical element (tempo, rhythm, danceability) to bridge the mood difference
+    - **No Shared Element:** Honestly states the mood difference without forcing a connection
+
+2. **Fallback Chain:** If AI explanation fails or user is "cold start" (< 3 songs):
+    - Uses a deterministic matching to user favorites explanation
+
+3. **Deterministic Context:** The LLM receives structured data including:
+   - Song attributes (genre, mood, energy, tempo, valence, danceability, acousticness)
+   - Genre and mood descriptions from the library
+   - Most similar song from user's history
+   - Feature matches against user preferences
+
 ### Architechture Overview
 
 - Data is loaded from songs.csv and descriptions.csv into the SongLibrary
@@ -63,7 +87,21 @@ Real recommendation systems like Youtube or Spotify use a combination of media d
     ```bash
     pip install -r requirements.txt
     ```
-3. Run the App or Script
+
+3. Configure API Keys (for AI Explanations)
+
+    To use the AI-powered natural language explanations, you'll need a Google Gemini API key:
+
+    1. Get an API key from [Google AI Studio](https://aistudio.google.com/app/apikey)
+    2. Create a `.env` file in the project root:
+        ```
+        GEMINI_API_KEY="your_api_key_here"
+        GEMINI_MODEL="gemini-2.0-flash"
+        ```
+    
+    **Note:** Without API keys, the system will fall back to simple deterministic explanations (still functional, just less natural-sounding).
+
+4. Run the App or Script
 
     Run the **app**:
     ```bash
@@ -77,13 +115,76 @@ Real recommendation systems like Youtube or Spotify use a combination of media d
 
 ### Running Tests
 
-Run the starter tests with:
+Run all tests with:
 
 ```bash
 pytest
 ```
 
-You can add more tests in `tests/test_rec.py`.
+Run a specific test file:
+```bash
+pytest tests/test_rec.py          # Test recommendation system with different user profiles
+pytest tests/test_ai.py           # Test AI explanation generation and user creation
+```
+
+**Test Coverage:**
+
+- **`test_rec.py`** - Tests the core recommendation engine with three user profiles (Pop Fan, Lofi Fan, Rock Fan). Verifies that:
+  - Users are created with correct preferences
+  - Recommendations change after listening to songs
+  - Deterministic explanations are generated
+
+- **`test_ai.py`** - Tests AI-powered explanations and core system functionality:
+  - User creation with specified preferences (name, genre, mood, energy, acoustic preference)
+  - Song history tracking and validation
+  - Recommendation generation (k=3 songs)
+  - AI explanation generation and non-emptiness
+  - Song attribute validation
+
+---
+
+## Project Structure
+
+```
+ai110-module5-applied-ai-system-project/
+├── data/                          # Song and description CSV files
+│   ├── songs.csv                  # Smaller song dataset (10 songs)
+│   ├── songs2.csv                 # Expanded song dataset (27 songs)
+│   └── descriptions.csv           # Genre and mood descriptions
+├── src/                           # Source code
+│   ├── main.py                    # CLI script to test the system
+│   ├── app.py                     # Streamlit web interface
+│   ├── MusixploreSystem.py        # System orchestrator (Song Library + Recommender + Users)
+│   ├── recommender.py             # Recommendation engine with AI explanations
+│   ├── SongLibrary.py             # Song collection and feature vectors
+│   └── UserProfile.py             # User preferences and listening history
+├── tests/                         # Test files
+│   ├── test_rec.py                # Core recommendation system tests
+│   └── test_ai.py                 # AI explanation generation tests
+├── _cache/                        # Cached CSV data (auto-generated)
+│   ├── songs2.csv.pkl
+│   └── descriptions.csv.pkl
+├── .env                           # API keys (create this file - see Setup above)
+└── requirements.txt               # Python dependencies
+```
+
+### Data Files
+
+**songs.csv / songs2.csv**
+- Columns: `title`, `artist`, `year`, `genre`, `mood`, `energy`, `tempo_bpm`, `valence`, `danceability`, `acousticness`
+- `songs.csv` contains 10 songs (starter dataset)
+- `songs2.csv` contains 27 songs (expanded for better recommendations)
+- Features are normalized to [0, 1] range for similarity calculations
+
+**descriptions.csv**
+- Contains human-readable descriptions of each genre and mood
+- Used by the RAG system to enrich AI explanations
+- Format: `name`, `type` (genre/mood), `description`
+
+**_cache/ directory**
+- Auto-generated pickle files for faster loading
+- Rebuilds automatically if CSV files are modified
+- Safe to delete; will be regenerated on next run
 
 ---
 
@@ -119,10 +220,24 @@ I tried tuning weights (AKA hyperparameter tuning). Find results in the [tests f
 - final decision: double genre, double mood, 1.2x energy for a balanced approach
 - The data set had a high average energy score, so the users who liked high energy had better recommendatiaons
 
+## System Behaviors and Edge Cases
+
+**Cold Start Problem:** Users with fewer than 3 songs in history receive simplified explanations (matching favorite genre/mood only) rather than AI-generated ones. Once they've listened to 3+ songs, AI explanations become available.
+
+**Song Rotation:** When all non-heard songs have been recommended, the system will rotate in songs from the user's history to maintain k recommendations. This ensures users always get k results.
+
+**API Failures:** If the Gemini API is unavailable or fails, the system gracefully falls back to deterministic explanations without crashing.
+
+**Feature Normalization:** All numeric features (energy, tempo, valence, etc.) are normalized to [0, 1] range before similarity calculations.
+
+---
+
 ## Limitations and Risks
 
 - This system works better on larger datasets with a wider variety of songs. Cosine Similarity in general needs more data than 10 entries.
 - Data is not language. I could only support 2 categorical values (genre, mood) for the scope of this project. An idea for the future is to factor more categorical, such as the artist or time era.
+- Requires external API (Google Gemini) for AI explanations; without API key, falls back to simpler explanations.
+- Small dataset (27 songs max) limits recommendation diversity and can lead to similar recommendations if user listens to songs in the same genre repeatedly.
 
 ## Reflection
 [**Model Card**](model_card.md)

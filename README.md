@@ -8,7 +8,7 @@
 >
 > New Features:
 > - natural language queries: ask about your music taste or why a song was recommended, in english!
-> - streamlit app UI
+> - streamlit app UI - visual interface to reach a broad audience
 > - expanded music library for more explorations
 > 
 
@@ -35,12 +35,14 @@ Real recommendation systems like Youtube or Spotify use a combination of media d
 - Each song has attributes like artist, genre, mood, energy, tempo, danceability.
 - The User Profile contains basic information about the user and a list of the most recently listend-to songs.
 - The Recommender system uses a weighted cosine simliarity scoring algorithm to compute scores for each song, based on the user's "most average" song vector, which is calculated using the user's most recently listened-to songs.
+- The user can get customized RAG-augmented natural language explanations for why a song was recommended.
 
 ### Architechture Overview
 
 - Data is loaded from songs.csv and descriptions.csv into the SongLibrary
 - Users add songs they like
 - Recommender uses user history to suggest the most similar songs
+- Recommender uses text descriptions of song qualities to generate an explanation
  
 [View the full architecture diagram here](./diagrams/architecture.mmd)
 
@@ -50,11 +52,12 @@ Real recommendation systems like Youtube or Spotify use a combination of media d
 
 1. Create a virtual environment (optional but recommended):
 
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate      # Mac or Linux
-   .venv\Scripts\activate         # Windows
-
+    ```bash
+    python -m venv .venv
+    source .venv/bin/activate      # Mac or Linux
+    .venv\Scripts\activate         # Windows
+    ```
+    
 2. Install dependencies
 
     ```bash
@@ -123,12 +126,6 @@ I tried tuning weights (AKA hyperparameter tuning). Find results in the [tests f
 
 ## Reflection
 [**Model Card**](model_card.md)
-
-Write 1 to 2 paragraphs here about what you learned:
-
-- about how recommenders turn data into predictions
-- about where bias or unfairness could show up in systems like this
-
 
 - I love recommender systems, and am glad I can "show what I know": in-class concepts actually being used outside of class!
 - Garbage in, garbage out: your system is only limited by your data. In this case, my system suffers from a small dataset size (10 entries) which would be a stretch goal to add
